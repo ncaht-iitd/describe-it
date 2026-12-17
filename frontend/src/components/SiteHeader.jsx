@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogoLockup } from './Logo';
 import DisplaySettings from './DisplaySettings';
-import { isLoggedIn, logout } from '../services/appwriteService';
+import { getCurrentUser, logout } from '../services/authService';
 
 const NAV = [
   ['/', 'Search', true],
@@ -18,17 +18,18 @@ const navClass = ({ isActive }) =>
   }`;
 
 const SiteHeader = () => {
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [user, setUser] = useState(null);
+  const loggedIn = Boolean(user);
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
-    isLoggedIn().then(setLoggedIn).catch(() => setLoggedIn(false));
+    getCurrentUser().then(setUser).catch(() => setUser(null));
   }, [location.pathname]);
 
   const handleLogout = async () => {
     try { await logout(); } catch { /* already logged out */ }
-    setLoggedIn(false);
+    setUser(null);
     navigate('/');
   };
 
@@ -52,6 +53,7 @@ const SiteHeader = () => {
           {loggedIn ? (
             <>
               <NavLink to="/dashboard" className={navClass}>My requests</NavLink>
+              {user.isAdmin && <NavLink to="/admin" className={navClass}>All requests</NavLink>}
               <button
                 type="button"
                 onClick={handleLogout}

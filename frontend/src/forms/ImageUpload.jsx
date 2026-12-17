@@ -3,8 +3,7 @@ import { Upload, Button, Spin, Alert, Card, Typography, Input, Modal, message } 
 import { FileImageOutlined, UploadOutlined } from '@ant-design/icons';
 import { getUserImageDescription } from '../api/config';
 import { useNavigate } from 'react-router-dom';
-import { getCurrentUser, submitTactileRequest } from '../services/appwriteService';
-import { ID, Permission, Role } from 'appwrite';
+import { getCurrentUser, submitTactileRequest } from '../services/authService';
 
 const { Text, Title, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -83,14 +82,11 @@ const ImageDescriptionComponent = () => {
       setLoading(true);
       
       // Check if user is logged in
-      let user;
-      try {
-        user = await getCurrentUser();
-      } catch (error) {
-        // User is not logged in
-        // Store the file preview URL instead of the file itself for localStorage
+      const user = await getCurrentUser().catch(() => null);
+      if (!user) {
+        // Keep the request (image as a data URL) so it can be sent after logging in
         const reader = new FileReader();
-        
+
         reader.onload = (event) => {
           const tempRequest = {
             imageDataUrl: event.target.result, // Store as data URL
@@ -98,7 +94,14 @@ const ImageDescriptionComponent = () => {
             additionalInfo: additionalInfo,
             timestamp: new Date().toISOString()
           };
-          localStorage.setItem('pendingTactileRequest', JSON.stringify(tempRequest));
+          try {
+            localStorage.setItem('pendingTactileRequest', JSON.stringify(tempRequest));
+          } catch {
+            // The browser's storage is full (very large image): ask them to log in first instead
+            message.error('This image is too large to keep while you log in. Log in first, then upload it again.');
+            setLoading(false);
+            return;
+          }
           setShowTactileModal(false);
           message.info('Please log in to submit your request');
           navigate('/login');

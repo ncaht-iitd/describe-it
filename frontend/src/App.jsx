@@ -11,9 +11,10 @@ import { CollectionsIndex, Tools, DescribeImage, About, AccessibilityStatement }
 import Login from './forms/Login';
 import Signup from './forms/Signup';
 import Dashboard from './pages/Dashboard';
+import AdminDashboard from './components/AdminDashboard';
 import FileExtractor from './components/FileExtractor';
 import ImageDescriptionTool from './components/ImageDescriptionGenerator';
-import { isLoggedIn } from './services/appwriteService';
+import { isLoggedIn } from './services/authService';
 
 // Pages that need an account. The public library never waits for the login service.
 const ProtectedRoute = ({ children }) => {
@@ -55,6 +56,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
         <Route
           path="*"
           element={(

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { authHeaders } from "../services/authService";
 
 // Use the environment variable with a fallback
 export const baseURI = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
@@ -220,19 +221,7 @@ export const getPdfDownloadUrl = async (grade, subject, chapter, figNo, image_na
 
 export default getImageDescription;
 // ---------- Description generation ----------
-// Signed-in users send a short-lived Appwrite token so the server can check admin rights.
-let cachedJwt = null;
-async function authHeaders() {
-  if (cachedJwt && cachedJwt.expires > Date.now()) return { Authorization: `Bearer ${cachedJwt.jwt}` };
-  try {
-    const { account } = await import('../services/appwriteService');
-    const { jwt } = await account.createJWT();
-    cachedJwt = { jwt, expires: Date.now() + 10 * 60 * 1000 }; // tokens last 15 minutes; renew after 10
-    return { Authorization: `Bearer ${jwt}` };
-  } catch {
-    return {}; // not signed in
-  }
-}
+// Signed-in users send their session token so the server can check admin rights.
 
 const errorMessage = (err, fallback) => err.response?.data?.error || fallback;
 
