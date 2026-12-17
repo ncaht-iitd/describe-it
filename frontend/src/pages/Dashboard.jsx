@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout, Typography, Table, Tag, Image, Button, Modal, Spin, message, Card, Row, Col, Divider, Form, Input, Empty } from 'antd';
 import { ExclamationCircleOutlined, LogoutOutlined, PlusOutlined, FileImageOutlined, HomeOutlined } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { getCurrentUser, getUserTactileRequests, logout, getPendingTactileRequest, submitTactileRequest, clearPendingTactileRequest } from '../services/appwriteService';
+import { getCurrentUser, getUserTactileRequests, logout, getPendingTactileRequest, submitTactileRequest, clearPendingTactileRequest } from '../services/authService';
 
 const { Header, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
@@ -232,8 +232,9 @@ const Dashboard = () => {
         return <Tag color="blue">Requested</Tag>;
       case 'In Progress':
         return <Tag color="orange">In Progress</Tag>;
+      case 'Completed':
       case 'Generated':
-        return <Tag color="green">Generated</Tag>;
+        return <Tag color="green">Completed</Tag>;
       case 'Rejected':
         return <Tag color="red">Rejected</Tag>;
       default:

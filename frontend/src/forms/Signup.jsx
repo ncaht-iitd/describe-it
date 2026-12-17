@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Form, Input, Button, Card, Typography, Alert, message } from 'antd';
 import { UserOutlined, MailOutlined, LockOutlined, HomeOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
-import { signup } from '../services/appwriteService';
+import { signup } from '../services/authService';
 
 const { Title, Text } = Typography;
 

@@ -1,9 +1,9 @@
 // src/components/Login.js
 import React, { useState, useEffect } from 'react';
-import { Form, Input, Button, Card, Typography, Divider, Alert, Spin } from 'antd';
-import { MailOutlined, LockOutlined, GoogleOutlined, HomeOutlined } from '@ant-design/icons';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { login, googleAuth, isLoggedIn, getPendingTactileRequest } from '../services/appwriteService';
+import { Form, Input, Button, Card, Typography, Alert } from 'antd';
+import { MailOutlined, LockOutlined, HomeOutlined } from '@ant-design/icons';
+import { Link, useNavigate } from 'react-router-dom';
+import { login, isLoggedIn, getPendingTactileRequest } from '../services/authService';
 
 const { Title, Text } = Typography;
 
@@ -11,7 +11,6 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -45,16 +44,6 @@ const Login = () => {
       setError(err.message || 'Failed to log in');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = () => {
-    try {
-      const pendingRequest = getPendingTactileRequest();
-      googleAuth();
-      // The page will redirect to Google's OAuth page
-    } catch (err) {
-      setError(err.message || 'Failed to log in with Google');
     }
   };
 
@@ -96,16 +85,6 @@ const Login = () => {
           </Form.Item>
         </Form>
 
-        <Divider>Or</Divider>
-        
-        <Button 
-          onClick={handleGoogleLogin} 
-          icon={<GoogleOutlined />} 
-          block
-        >
-          Continue with Google
-        </Button>
-        
         <div style={{ marginTop: 16, textAlign: 'center' }}>
           <Text>Don't have an account? <Link to="/signup">Sign up</Link></Text>
         </div>

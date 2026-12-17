@@ -35,7 +35,7 @@ npm install
 npm run dev                  # http://localhost:5173
 ```
 
-The site calls the API at `VITE_BACKEND_URL`. Library search works with just MongoDB; login and tactile requests also need the Appwrite settings.
+The site calls the API at `VITE_BACKEND_URL`. Everything, including accounts and tactile requests, is stored in MongoDB. To make someone an admin, add their email to the server's `ADMIN_EMAILS` setting.
 
 ## Branches
 

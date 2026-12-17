@@ -9,7 +9,6 @@ import {
   Spin, 
   message, 
   Select, 
-  DatePicker,
   Popconfirm,
   Card,
   Typography
@@ -26,7 +25,7 @@ import {
   updateTactileRequestStatus, 
   deleteTactileRequest,
   isAdmin
-} from '../services/appwriteService';
+} from '../services/authService';
 
 const { Title } = Typography;
 const { Option } = Select;
@@ -71,7 +70,7 @@ const AdminDashboard = () => {
     setPreviewVisible(true);
   };
 
-  const handleStatusChange = async (requestId, status, estimatedCompletionDate = null) => {
+  const handleStatusChange = async (requestId, status, estimatedCompletionDate) => {
     try {
       setUpdatingStatus(true);
       await updateTactileRequestStatus(requestId, status, estimatedCompletionDate);
@@ -161,10 +160,17 @@ const AdminDashboard = () => {
       dataIndex: 'estimatedCompletionDate',
       key: 'estimatedCompletionDate',
       render: (date, record) => (
-        <DatePicker
-          value={date ? new Date(date) : null}
-          onChange={(date) => handleStatusChange(record.id, record.status, date?.toISOString())}
+        <input
+          type="date"
+          aria-label={`Estimated completion for the request from ${record.userName}`}
+          value={date ? new Date(date).toISOString().slice(0, 10) : ''}
+          onChange={(e) => handleStatusChange(
+            record.id,
+            record.status,
+            e.target.value ? new Date(`${e.target.value}T00:00:00Z`).toISOString() : null,
+          )}
           disabled={updatingStatus}
+          className="border border-line rounded-control px-2 min-h-[44px]"
         />
       ),
     },
