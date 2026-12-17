@@ -38,12 +38,6 @@ async function findRecord(req, res) {
   return record;
 }
 
-// Who is signed in (if anyone) and whether they may save to the library
-router.get('/me', async (req, res) => {
-  const user = await auth.verifyUser(req);
-  res.json({ success: true, user: user && { name: user.name, isAdmin: user.isAdmin } });
-});
-
 router.get('/describe/models', async (req, res) => {
   try {
     const data = await describeClient.listModels();

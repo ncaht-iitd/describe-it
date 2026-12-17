@@ -6,7 +6,9 @@ const mongoose = require("mongoose");
 const imageRoutes = require('./routes/imageRoutes');
 const collectionRoutes = require('./routes/collectionRoutes');
 const descriptionRoutes = require('./routes/descriptionRoutes');
-const userUploadsRoutes = require('./routes/userUploads'); 
+const userUploadsRoutes = require('./routes/userUploads');
+const authRoutes = require('./routes/authRoutes');
+const tactileRoutes = require('./routes/tactileRoutes');
 const LibraryRecord = require('./models/LibraryRecord');
 const { withMedia } = require('./lib/media');
 
@@ -30,7 +32,7 @@ app.use((req, res, next) => {
 // CORS setup with detailed options
 app.use(cors({
   origin: '*',  // Allow all origins during testing
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With'],
   credentials: true,
   preflightContinue: false,
@@ -40,22 +42,11 @@ app.use(cors({
 // Enable pre-flight for all routes
 app.options('*', cors());
 
-// Request logging middleware with more details
-app.use((req, res, next) => {
-  console.log('=== Incoming Request ===');
-  console.log(`Time: ${new Date().toISOString()}`);
-  console.log(`Method: ${req.method}`);
-  console.log(`Path: ${req.path}`);
-  console.log('Origin:', req.headers.origin);
-  console.log('Headers:', JSON.stringify(req.headers, null, 2));
-  if (req.method !== 'GET') {
-    console.log('Body:', JSON.stringify(req.body, null, 2));
-  }
-  console.log('======================');
-  next();
-});
+// Headers and request bodies are not logged: they carry passwords and login tokens.
 
 // API routes
+app.use('/api', authRoutes);
+app.use('/api', tactileRoutes);
 app.use('/api', imageRoutes);
 app.use('/api', collectionRoutes);
 app.use('/api', descriptionRoutes);
