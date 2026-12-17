@@ -1,281 +1,167 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  generateDescriptions, 
-  checkJobStatus, 
-  getDownloadUrl 
-} from '../services/descriptionGenerator';
-import { FaFileUpload, FaFileDownload, FaSpinner, FaExclamationCircle } from 'react-icons/fa';
+import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
+import { generateDescriptions, checkJobStatus, getDownloadUrl } from '../services/descriptionGenerator';
+import { Alert, FilePicker, PageHeader, ProgressBar } from './ui';
 
+const AUDIENCES = [
+  'Elementary school students',
+  'Middle school students',
+  'High school students',
+  'College students',
+  'Graduate students',
+];
+
+// Describe many images at once; the result is an Excel file to download.
 const ImageDescriptionGenerator = () => {
   const [files, setFiles] = useState([]);
   const [subject, setSubject] = useState('');
   const [audience, setAudience] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [jobId, setJobId] = useState(null);
-  const [jobStatus, setJobStatus] = useState(null);
+  const [jobStatus, setJobStatus] = useState(null); // null | processing | completed | error
   const [progress, setProgress] = useState(0);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [detailedError, setDetailedError] = useState('');
+  const [error, setError] = useState('');
 
-  // Handle file selection
-  const handleFileChange = (e) => {
-    const selectedFiles = Array.from(e.target.files);
-    setFiles(selectedFiles);
-    setErrorMessage('');
-    setDetailedError('');
-  };
+  const locked = submitting || jobStatus === 'processing' || jobStatus === 'completed';
 
-  // Handle form submission
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    
-    if (files.length === 0) {
-      setErrorMessage('Please select at least one file');
-      return;
-    }
-    
-    if (!subject.trim()) {
-      setErrorMessage('Please enter a subject');
-      return;
-    }
-    
-    if (!audience.trim()) {
-      setErrorMessage('Please enter an audience');
-      return;
-    }
-    
-    setErrorMessage('');
-    setDetailedError('');
-    setIsLoading(true);
+    const found = {};
+    if (!files.length) found.files = 'Choose at least one image or a .zip file.';
+    if (!subject.trim()) found.subject = 'Enter the subject, for example Biology.';
+    if (!audience) found.audience = 'Choose who the descriptions are for.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setSubmitting(true);
+    setError('');
     setProgress(10);
-    
     try {
       const formData = new FormData();
-      files.forEach(file => {
-        formData.append('file', file);
-      });
+      files.forEach((f) => formData.append('file', f));
       formData.append('subject', subject);
       formData.append('audience', audience);
-      
       setProgress(30);
-      
-      // Use the imported service function instead of direct axios call
       const response = await generateDescriptions(formData);
-      
-      setProgress(70);
-      
-      if (response.success) {
-        setJobId(response.job_id);
-        setJobStatus('processing');
-      } else {
-        throw new Error(response.error || 'Unknown error occurred');
-      }
-      
-    } catch (error) {
-      console.error('Error uploading files:', error);
-      setErrorMessage('Error processing images. Please try again.');
-      setDetailedError(error.message);
+      if (!response.success) throw new Error(response.error || 'unknown');
+      setProgress(40);
+      setJobId(response.job_id);
+      setJobStatus('processing');
+    } catch {
+      setError('The images could not be sent. Check your connection and try again.');
       setJobStatus('error');
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
-  // Check job status periodically
+  // Ask every 3 seconds whether the batch is done
   useEffect(() => {
-    let interval;
-    
-    if (jobId && jobStatus === 'processing') {
-      interval = setInterval(async () => {
-        try {
-          // Use the imported service function
-          const response = await checkJobStatus(jobId);
-          
-          if (response.status === 'completed') {
-            setJobStatus('completed');
-            setProgress(100);
-            clearInterval(interval);
-          } else if (response.status === 'not_found') {
-            setJobStatus('error');
-            clearInterval(interval);
-            setErrorMessage('Job not found. Please try again.');
-          } else {
-            setProgress(prev => Math.min(prev + 5, 90));
-          }
-        } catch (error) {
-          console.error('Error checking job status:', error);
-          setJobStatus('error');
-          clearInterval(interval);
-          setErrorMessage('Error checking job status.');
-          setDetailedError(error.message);
-        }
-      }, 3000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-    };
+    if (!jobId || jobStatus !== 'processing') return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const res = await checkJobStatus(jobId);
+        if (res.status === 'completed') { setJobStatus('completed'); setProgress(100); }
+        else if (res.status === 'not_found') { setJobStatus('error'); setError('The batch was lost on the server. Start again.'); }
+        else setProgress((p) => Math.min(p + 5, 90));
+      } catch {
+        setJobStatus('error');
+        setError('We could not check on your batch. Try again.');
+      }
+    }, 3000);
+    return () => clearInterval(timer);
   }, [jobId, jobStatus]);
 
-  // Handle download
-  const handleDownload = () => {
-    if (!jobId) return;
-    
-    const downloadUrl = getDownloadUrl(jobId);
-    window.open(downloadUrl, '_blank');
+  const reset = () => {
+    setFiles([]); setSubject(''); setAudience(''); setErrors({});
+    setJobId(null); setJobStatus(null); setProgress(0); setError('');
   };
 
-  // Reset the form
-  const handleReset = () => {
-    setFiles([]);
-    setSubject('');
-    setAudience('');
-    setJobId(null);
-    setJobStatus(null);
-    setProgress(0);
-    setErrorMessage('');
-    setDetailedError('');
-  };
+  const fieldError = (key) => errors[key] && <p id={`batch-${key}-error`} className="mt-2 text-small text-error font-bold">{errors[key]}</p>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800">
-      <div className="max-w-4xl mx-auto py-16 px-8">
-        <div className="text-center mb-12">
-          <h1 className="text-5xl font-poppins-bold text-yellow-400 mb-4">Image Description Generator</h1>
-          <p className="text-xl text-gray-300 font-poppins-thin">Create accessible descriptions for visually impaired students</p>
-        </div>
-
-        {errorMessage && (
-          <div className="mb-8 p-6 bg-red-900/30 border border-red-500/50 rounded-xl backdrop-blur-sm">
-            <div className="flex items-start">
-              <FaExclamationCircle className="text-red-400 text-xl mt-1 mr-3 flex-shrink-0" />
-              <div>
-                <p className="text-red-200 font-poppins-normal">{errorMessage}</p>
-                {detailedError && (
-                  <p className="text-red-300 font-poppins-thin text-sm mt-2">{detailedError}</p>
-                )}
-              </div>
-            </div>
+    <div className="page">
+      <PageHeader
+        title="Describe many images"
+        parent={{ to: '/tools', label: 'Tools' }}
+        intro="Upload a set of images or a .zip file. You get an Excel file with a description for each image. These are AI drafts: check them before sharing."
+      />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start">
+        <form onSubmit={submit} noValidate className="card p-6 space-y-6">
+          <div>
+            <label htmlFor="batch-subject" className="field-label">Subject</label>
+            <input
+              id="batch-subject"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              disabled={locked}
+              placeholder="For example: Biology"
+              aria-invalid={errors.subject ? 'true' : undefined}
+              aria-describedby={errors.subject ? 'batch-subject-error' : undefined}
+              className="field"
+            />
+            {fieldError('subject')}
           </div>
-        )}
+          <div>
+            <label htmlFor="batch-audience" className="field-label">Who are the descriptions for?</label>
+            <select
+              id="batch-audience"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+              disabled={locked}
+              aria-invalid={errors.audience ? 'true' : undefined}
+              aria-describedby={errors.audience ? 'batch-audience-error' : undefined}
+              className="field"
+            >
+              <option value="">Choose an audience</option>
+              {AUDIENCES.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+            {fieldError('audience')}
+          </div>
+          <div>
+            <FilePicker
+              label="Images"
+              hint="PNG, JPG, GIF or BMP, or one .zip file with many images"
+              accept=".zip,.png,.jpg,.jpeg,.gif,.bmp"
+              multiple
+              files={files}
+              onChange={(list) => { setFiles(list); setErrors((e) => ({ ...e, files: undefined })); }}
+              disabled={locked}
+            />
+            {fieldError('files')}
+          </div>
 
-        <div className="bg-gray-800/70 backdrop-blur-sm rounded-xl p-8 border border-gray-700 shadow-xl mb-12">
-          <form onSubmit={handleSubmit} className="space-y-8">
-            <div>
-              <label className="block text-2xl text-yellow-400 font-poppins-bold mb-3">Subject</label>
-              <input 
-                type="text" 
-                placeholder="E.g., Mathematics, Biology, Literature" 
-                value={subject} 
-                onChange={(e) => setSubject(e.target.value)}
-                disabled={isLoading || jobStatus === 'processing' || jobStatus === 'completed'}
-                className="w-full px-6 py-3 bg-gray-900/80 border border-gray-600 rounded-xl text-gray-200 placeholder-gray-500 font-poppins-normal text-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
-              />
-            </div>
+          {(submitting || jobStatus === 'processing' || jobStatus === 'completed') && (
+            <ProgressBar value={progress} done={jobStatus === 'completed'} label={jobStatus === 'completed' ? 'Done' : 'Describing your images…'} />
+          )}
+          {error && <Alert type="error">{error}</Alert>}
 
-            <div>
-              <label className="block text-2xl text-yellow-400 font-poppins-bold mb-3">Target Audience</label>
-              <select 
-                value={audience} 
-                onChange={(e) => setAudience(e.target.value)}
-                disabled={isLoading || jobStatus === 'processing' || jobStatus === 'completed'}
-                className="w-full px-6 py-3 bg-gray-900/80 border border-gray-600 rounded-xl text-gray-200 font-poppins-normal text-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all"
-              >
-                <option value="" className="bg-gray-900">Select audience</option>
-                <option value="Elementary school students" className="bg-gray-900">Elementary school students</option>
-                <option value="Middle school students" className="bg-gray-900">Middle school students</option>
-                <option value="High school students" className="bg-gray-900">High school students</option>
-                <option value="College students" className="bg-gray-900">College students</option>
-                <option value="Graduate students" className="bg-gray-900">Graduate students</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-2xl text-yellow-400 font-poppins-bold mb-3">
-                Upload Images 
-                <span className="ml-3 text-base bg-blue-900/30 text-blue-200 px-4 py-1 rounded-full border border-blue-500/30">
-                  {files.length > 0 ? `${files.length} files selected` : 'No files selected'}
-                </span>
-              </label>
-              <input
-                type="file"
-                accept=".zip,.png,.jpg,.jpeg,.gif,.bmp"
-                onChange={handleFileChange}
-                multiple
-                disabled={isLoading || jobStatus === 'processing' || jobStatus === 'completed'}
-                className="w-full px-6 py-3 bg-gray-900/80 border border-gray-600 rounded-xl text-gray-200 font-poppins-normal text-lg file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-poppins-normal file:bg-blue-900/30 file:text-blue-200 hover:file:bg-blue-900/40 focus:outline-none"
-              />
-              <p className="mt-2 text-gray-400 font-poppins-thin text-base">
-                Upload individual images or a .zip file containing multiple images
-              </p>
-            </div>
-
-            {(isLoading || jobStatus === 'processing' || jobStatus === 'completed') && (
-              <div className="mt-8">
-                <p className="text-lg font-poppins-normal text-gray-200 mb-3">
-                  {jobStatus === 'completed' ? 'Processing complete!' : 'Processing images...'}
-                </p>
-                <div className="w-full bg-gray-900/80 rounded-full h-3 border border-gray-700">
-                  <div 
-                    className={`h-2.5 rounded-full transition-all duration-300 ${
-                      jobStatus === 'completed' ? 'bg-green-500' : 'bg-blue-500'
-                    }`}
-                    style={{ width: `${progress}%` }}
-                  ></div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end space-x-4 pt-6">
-              <button 
-                type="button"
-                onClick={handleReset}
-                disabled={isLoading || jobStatus === 'processing'}
-                className="px-8 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl transition-all font-poppins-normal text-lg disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-lg"
-              >
-                Reset
+          <div className="flex flex-wrap gap-3">
+            {jobStatus === 'completed' ? (
+              <button type="button" onClick={() => window.open(getDownloadUrl(jobId), '_blank')} className="btn-primary">
+                <Download className="w-5 h-5" aria-hidden="true" /> Download Excel file
               </button>
-              
-              {jobStatus === 'completed' ? (
-                <button 
-                  type="button"
-                  onClick={handleDownload}
-                  className="px-8 py-3 bg-green-600 hover:bg-green-700 text-white rounded-xl transition-all font-poppins-normal text-lg flex items-center space-x-3 hover:shadow-lg hover:shadow-green-500/10"
-                >
-                  <FaFileDownload className="text-xl" />
-                  <span>Download Excel</span>
-                </button>
-              ) : (
-                <button 
-                  type="submit" 
-                  disabled={files.length === 0 || !subject || !audience || isLoading || jobStatus === 'processing'}
-                  className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all font-poppins-normal text-lg flex items-center space-x-3 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-lg hover:shadow-blue-500/10"
-                >
-                  {isLoading || jobStatus === 'processing' ? (
-                    <>
-                      <FaSpinner className="animate-spin text-xl" />
-                      <span>Processing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <FaFileUpload className="text-xl" />
-                      <span>Generate Descriptions</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
+            ) : (
+              <button type="submit" aria-disabled={locked} className="btn-primary">
+                {locked ? 'Working…' : 'Write descriptions'}
+              </button>
+            )}
+            <button type="button" onClick={reset} aria-disabled={submitting || jobStatus === 'processing'} className="btn-secondary">
+              Start again
+            </button>
+          </div>
+        </form>
 
-        <div className="bg-blue-900/20 backdrop-blur-sm rounded-xl p-8 border border-blue-800/30 shadow-xl">
-          <h3 className="text-2xl font-poppins-bold text-yellow-400 mb-4">How It Works</h3>
-          <p className="text-gray-300 font-poppins-thin text-lg leading-relaxed">
-            This tool uses AI to generate detailed descriptions of images for visually impaired students.
-            Simply upload your images, specify the subject and target audience, and we'll create accessible
-            descriptions that can be downloaded as an Excel file.
-          </p>
-        </div>
+        <aside aria-labelledby="batch-how" className="card p-6 bg-accent-tint border-accent">
+          <h2 id="batch-how" className="text-h3 mb-3">How it works</h2>
+          <ol className="list-decimal pl-5 space-y-2 text-small">
+            <li>Enter the subject and who will read the descriptions.</li>
+            <li>Add your images, or one .zip file.</li>
+            <li>Wait while each image is described. You can leave this page open in the background.</li>
+            <li>Download the Excel file and check each description.</li>
+          </ol>
+        </aside>
       </div>
     </div>
   );

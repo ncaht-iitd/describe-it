@@ -1,248 +1,156 @@
-import React, { useState } from 'react';
-import { Upload, Button, Spin, Alert, Card, Typography, Input, Modal, message } from 'antd';
-import { FileImageOutlined, UploadOutlined } from '@ant-design/icons';
-import { getUserImageDescription } from '../api/config';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { getUserImageDescription } from '../api/config';
 import { getCurrentUser, submitTactileRequest } from '../services/authService';
+import { Alert, FilePicker } from '../components/ui';
+import { WritingIcon, TactileRiseIcon } from '../components/Motion';
 
-const { Text, Title, Paragraph } = Typography;
-const { TextArea } = Input;
+const MAX_MB = 5;
 
-const ImageDescriptionComponent = () => {
+// Describe one uploaded image, then optionally ask for a tactile version of it.
+const ImageUpload = () => {
   const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
-  const [description, setDescription] = useState('');
   const [additionalInfo, setAdditionalInfo] = useState('');
+  const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [processed, setProcessed] = useState(false);
-  const [showTactileModal, setShowTactileModal] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const resultRef = useRef(null);
 
-  const handleFileChange = (info) => {
-    const file = info.file.originFileObj || info.file;
-    if (file) {
-      setFile(file);
-      
-      // Create a preview URL for the image
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviewUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
-      
-      // Reset states
-      setDescription('');
-      setError('');
-      setProcessed(false);
-    }
+  // Free the preview when the image changes or the page closes
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const choose = ([picked]) => {
+    setError('');
+    setDescription('');
+    if (!picked.type.startsWith('image/')) { setError('Choose an image file (PNG, JPEG, WebP or GIF).'); return; }
+    if (picked.size > MAX_MB * 1024 * 1024) { setError(`The image must be smaller than ${MAX_MB} MB.`); return; }
+    setFile(picked);
+    setPreviewUrl(URL.createObjectURL(picked));
   };
 
-  const handleGenerateDescription = async () => {
-    if (!file) {
-      setError('Please select an image first');
-      return;
-    }
-
+  const generate = async () => {
+    if (!file) { setError('Choose an image first.'); return; }
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      setError('');
-
-      // Create form data
       const formData = new FormData();
       formData.append('image', file);
-      
-      // Add additional info if provided
-      if (additionalInfo.trim()) {
-        formData.append('additionalInfo', additionalInfo);
-      }
-      
-      // Use the new API function
+      if (additionalInfo.trim()) formData.append('additionalInfo', additionalInfo);
       const response = await getUserImageDescription(formData);
-
-      if (response.description) {
-        setDescription(response.description);
-        setProcessed(true);
-        // Show tactile image request modal after successful description generation
-        setShowTactileModal(true);
-      } else {
-        throw new Error('No description received from server');
-      }
-      
+      if (!response.description) throw new Error('empty');
+      setDescription(response.description);
+      setTimeout(() => resultRef.current?.focus(), 0);
     } catch (err) {
-      console.error('Error:', err);
-      setError(err.response?.data?.message || 'Failed to generate image description');
+      setError(err.response?.data?.message || 'The description could not be written. Try again in a minute.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleTactileRequest = async () => {
+  const requestTactile = async () => {
+    setRequesting(true);
+    setRequestError('');
     try {
-      setLoading(true);
-      
-      // Check if user is logged in
       const user = await getCurrentUser().catch(() => null);
       if (!user) {
         // Keep the request (image as a data URL) so it can be sent after logging in
         const reader = new FileReader();
-
-        reader.onload = (event) => {
-          const tempRequest = {
-            imageDataUrl: event.target.result, // Store as data URL
-            description: description,
-            additionalInfo: additionalInfo,
-            timestamp: new Date().toISOString()
-          };
+        reader.onload = () => {
           try {
-            localStorage.setItem('pendingTactileRequest', JSON.stringify(tempRequest));
+            localStorage.setItem('pendingTactileRequest', JSON.stringify({
+              imageDataUrl: reader.result, description, additionalInfo, timestamp: new Date().toISOString(),
+            }));
+            navigate('/login');
           } catch {
-            // The browser's storage is full (very large image): ask them to log in first instead
-            message.error('This image is too large to keep while you log in. Log in first, then upload it again.');
-            setLoading(false);
-            return;
+            setRequestError('This image is too large to keep while you log in. Log in first, then upload it again.');
+            setRequesting(false);
           }
-          setShowTactileModal(false);
-          message.info('Please log in to submit your request');
-          navigate('/login');
         };
-        
-        reader.onerror = () => {
-          console.error('Error reading file');
-          message.error('Error processing image. Please try again.');
-          setLoading(false);
-        };
-        
-        // Read the file as Data URL
+        reader.onerror = () => { setRequestError('The image could not be read. Try again.'); setRequesting(false); };
         reader.readAsDataURL(file);
         return;
       }
-
-      // User is logged in, proceed with request
       await submitTactileRequest(file, description, additionalInfo);
-      message.success('Tactile request submitted successfully!');
-      setShowTactileModal(false);
-      navigate('/dashboard');
-    } catch (error) {
-      console.error('Error submitting tactile request:', error);
-      message.error(error.message || 'Failed to submit tactile request');
-    } finally {
-      setLoading(false);
+      navigate('/dashboard', { state: { justRequested: true } });
+    } catch (err) {
+      setRequestError(err.message || 'Your request could not be sent. Try again.');
+      setRequesting(false);
     }
   };
 
-  const uploadProps = {
-    beforeUpload: (file) => {
-      const isImage = file.type.startsWith('image/');
-      if (!isImage) {
-        setError('You can only upload image files!');
-      } else {
-        const isLt5M = file.size / 1024 / 1024 < 5;
-        if (!isLt5M) {
-          setError('Image must be smaller than 5MB!');
-        } else {
-          setError('');
-        }
-      }
-      return false; // Prevent automatic upload
-    },
-    onChange: handleFileChange,
-    accept: 'image/*',
-    showUploadList: false,
-  };
-
   return (
-    <div className="image-description-container">
-      <Card style={{ width: '100%', maxWidth: 600, margin: '0 auto' }}>
-      <Title level={3} className="image-upload-title">
-        Image Description Generator
-      </Title>
-      <Paragraph className="image-upload-para">
-        Upload an image to get an AI-generated description.
-      </Paragraph>
-
-        <div style={{ marginBottom: 16 }}>
-          <Upload {...uploadProps}>
-            <Button icon={<FileImageOutlined />}>Select Image</Button>
-          </Upload>
-        </div>
+    <div className="space-y-6">
+      <div className="card p-6 space-y-5">
+        <FilePicker
+          label="Image"
+          hint={`PNG, JPEG, WebP or GIF, up to ${MAX_MB} MB`}
+          accept="image/*"
+          files={file ? [file] : []}
+          onChange={choose}
+          disabled={loading}
+        />
 
         {previewUrl && (
-          <div style={{ marginBottom: 16 }}>
-            <img 
-              src={previewUrl} 
-              alt="Preview" 
-              style={{ maxWidth: '100%', maxHeight: 300, objectFit: 'contain' }}
-            />
-          </div>
+          <figure className="m-0 p-3 rounded-control border-theme border-line bg-white reveal-in">
+            <img src={previewUrl} alt="The image you chose" className="w-full max-h-80 object-contain" />
+          </figure>
         )}
 
-        <div style={{ marginBottom: 16 }}>
-          <TextArea
-            placeholder="Optional: Add any additional information about this image"
+        <div>
+          <label htmlFor="describe-extra" className="field-label">Anything the description should know? <span className="font-normal text-muted">(optional)</span></label>
+          <textarea
+            id="describe-extra"
+            rows={3}
             value={additionalInfo}
             onChange={(e) => setAdditionalInfo(e.target.value)}
-            rows={3}
+            placeholder="For example: Class 8 science, chapter on sound"
+            className="field py-3"
           />
         </div>
 
-        {error && <Alert message={error} type="error" style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error">{error}</Alert>}
 
-        <Button 
-          type="primary" 
-          onClick={handleGenerateDescription} 
-          loading={loading} 
-          disabled={!file}
-          style={{ marginBottom: 16 }}
-        >
-          Generate Description
-        </Button>
+        <button type="button" onClick={generate} aria-disabled={loading} className="btn-primary">
+          {loading ? 'Writing…' : 'Write a description'}
+        </button>
+        <div aria-live="polite">
+          {loading && (
+            <p className="flex items-center gap-3 font-bold">
+              <WritingIcon size={40} /> Looking at the image and writing a description… This usually takes 10 to 30 seconds.
+            </p>
+          )}
+        </div>
+      </div>
 
-        {loading && (
-          <div style={{ textAlign: 'center', margin: '20px 0' }}>
-            <Spin />
-            <div style={{ marginTop: 8 }}>Analyzing image and generating description...</div>
+      {description && (
+        <section ref={resultRef} tabIndex={-1} aria-labelledby="describe-result" className="card p-6 border-2 border-accent focus:outline-none reveal-in">
+          <h2 id="describe-result" className="text-h2 mb-1">Description</h2>
+          <p className="text-caption text-muted mb-4">AI draft: check it before you share it.</p>
+          <div className="prose-measure text-body-lg whitespace-pre-line">{description}</div>
+        </section>
+      )}
+
+      {description && (
+        <section aria-labelledby="tactile-offer" className="card p-6 flex flex-col sm:flex-row gap-5 items-start reveal-in">
+          <TactileRiseIcon size={56} cycles={2} />
+          <div className="flex-1">
+            <h2 id="tactile-offer" className="text-h3 mb-2">Want a tactile version?</h2>
+            <p className="text-muted mb-4">
+              We can make a version of this image to print on swell paper or emboss. You need an account to follow your request.
+            </p>
+            {requestError && <Alert type="error" className="mb-4">{requestError}</Alert>}
+            <button type="button" onClick={requestTactile} aria-disabled={requesting} className="btn-secondary">
+              {requesting ? 'Sending your request…' : 'Request a tactile version'}
+            </button>
           </div>
-        )}
-
-        {description && (
-          <div className="description-result">
-            <Title level={4}>Image Description:</Title>
-            <Card type="inner">
-              <Paragraph>{description}</Paragraph>
-            </Card>
-          </div>
-        )}
-
-        {processed && !loading && (
-          <Alert 
-            message="Description generated successfully" 
-            type="success" 
-            showIcon 
-            style={{ marginTop: 16 }}
-          />
-        )}
-        
-        {/* Tactile Image Request Modal */}
-        <Modal
-          title="Request Tactile Image"
-          open={showTactileModal}
-          onCancel={() => setShowTactileModal(false)}
-          footer={[
-            <Button key="later" onClick={() => setShowTactileModal(false)}>
-              Maybe Later
-            </Button>,
-            <Button key="request" type="primary" onClick={handleTactileRequest}>
-              Yes, Request Tactile Image
-            </Button>,
-          ]}
-        >
-          <p>Would you like to request a tactile version of this image?</p>
-          <p>This will require creating an account or logging in to track your request.</p>
-        </Modal>
-      </Card>
+        </section>
+      )}
     </div>
   );
 };
 
-export default ImageDescriptionComponent;
+export default ImageUpload;

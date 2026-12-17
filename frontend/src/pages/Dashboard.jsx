@@ -1,510 +1,188 @@
-import React, { useState, useEffect } from 'react';
-import { Layout, Typography, Table, Tag, Image, Button, Modal, Spin, message, Card, Row, Col, Divider, Form, Input, Empty } from 'antd';
-import { ExclamationCircleOutlined, LogoutOutlined, PlusOutlined, FileImageOutlined, HomeOutlined } from '@ant-design/icons';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { getCurrentUser, getUserTactileRequests, logout, getPendingTactileRequest, submitTactileRequest, clearPendingTactileRequest } from '../services/authService';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import {
+  getCurrentUser, getUserTactileRequests, getPendingTactileRequest, submitTactileRequest, clearPendingTactileRequest,
+} from '../services/authService';
+import { Alert, Dialog, StatusTag, shortDate } from '../components/ui';
+import { LoadingStatus, EmptyIcon, Reveal } from '../components/Motion';
 
-const { Header, Content } = Layout;
-const { Title, Text, Paragraph } = Typography;
-const { TextArea } = Input;
-const { confirm } = Modal;
-
-const FallbackDashboard = ({ user, onLogout, onCreateNew }) => {
-  const navigate = useNavigate();
-  
-  return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Header style={{ 
-        background: '#fff', 
-        padding: '0 24px', 
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-      }}>
-        <div className="flex items-center gap-4">
-          <Button 
-            type="text" 
-            icon={<HomeOutlined />} 
-            onClick={() => navigate('/')}
-          >
-            Back to Home
-          </Button>
-          <Title level={3} style={{ margin: 0 }}>
-            Welcome, {user?.name || 'User'}
-          </Title>
-        </div>
-        <Button type="link" icon={<LogoutOutlined />} onClick={onLogout}>
-          Logout
-        </Button>
-      </Header>
-      
-      <Content style={{ padding: '24px' }}>
-        <Card style={{ marginBottom: 24 }}>
-          <div style={{ textAlign: 'center' }}>
-            <Title level={4}>Database Access Issue</Title>
-            <Paragraph>
-              We're experiencing issues with our storage system. Some features may be limited.
-            </Paragraph>
-            <Button 
-              type="primary" 
-              size="large" 
-              icon={<PlusOutlined />}
-              onClick={onCreateNew}
-              style={{ marginTop: 16 }}
-            >
-              Create New Tactile Request
-            </Button>
-          </div>
-        </Card>
-        
-        <Card>
-          <Empty
-            image={<FileImageOutlined style={{ fontSize: 64, color: '#ccc' }} />}
-            description={
-              <span>
-                Unable to load your tactile requests due to database access issues.
-                <br />
-                Please try again later or contact support if the issue persists.
-              </span>
-            }
-          />
-        </Card>
-      </Content>
-    </Layout>
-  );
-};
-
+// "My requests": a signed-in user's tactile requests, plus a request started before logging in.
 const Dashboard = () => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [requests, setRequests] = useState([]);
-  const [selectedRequest, setSelectedRequest] = useState(null);
-  const [detailsVisible, setDetailsVisible] = useState(false);
-  const [pendingRequest, setPendingRequest] = useState(null);
-  const [pendingImageUrl, setPendingImageUrl] = useState(null);
-  const [submittingPending, setSubmittingPending] = useState(false);
-  const [additionalInfo, setAdditionalInfo] = useState('');
-  const [form] = Form.useForm();
-  const [dbError, setDbError] = useState(false);
-  
   const navigate = useNavigate();
   const location = useLocation();
+  const [user, setUser] = useState(null);
+  const [requests, setRequests] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [pending, setPending] = useState(() => getPendingTactileRequest());
+  const [pendingInfo, setPendingInfo] = useState(() => getPendingTactileRequest()?.additionalInfo || '');
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState(location.state?.justRequested ? { type: 'success', text: 'Your request was sent.' } : null);
+  const [selected, setSelected] = useState(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const fetchRequests = async () => {
+  useEffect(() => { document.title = 'My requests | Describe-it'; }, []);
+
+  const load = async () => {
     try {
-      const userRequests = await getUserTactileRequests();
-      setRequests(userRequests);
-    } catch (error) {
-      console.error('Error fetching requests:', error);
-      message.error('Failed to load your requests');
-      setDbError(true);
+      setRequests(await getUserTactileRequests());
+      setLoadError('');
+    } catch (err) {
+      setRequests([]);
+      setLoadError(err.message || 'Your requests could not be loaded.');
     }
   };
 
   useEffect(() => {
-    const fetchUserAndRequests = async () => {
-      try {
-        const currentUser = await getCurrentUser();
-        if (!currentUser) {
-          message.error('Please login to view your dashboard');
-          navigate('/login');
-          return;
-        }
-        
-        setUser(currentUser);
-        
-        try {
-          await fetchRequests();
-        } catch (error) {
-          console.error('Database error:', error);
-          setDbError(true);
-        }
-        
-        // Check for pending request
-        const pending = getPendingTactileRequest();
-        if (pending) {
-          setPendingRequest(pending);
-          
-          // If we have an imageDataUrl, we can display it directly
-          if (pending.imageDataUrl) {
-            setPendingImageUrl(pending.imageDataUrl);
-          }
-          
-          // Set additional info if it exists
-          if (pending.additionalInfo) {
-            setAdditionalInfo(pending.additionalInfo);
-            form.setFieldsValue({ additionalInfo: pending.additionalInfo });
-          }
-          
-          message.info('You have a pending request. You can submit it below.');
-        }
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-        navigate('/login');
-      } finally {
-        setLoading(false);
-      }
-    };
+    getCurrentUser()
+      .then((u) => {
+        if (!u) { navigate('/login'); return; }
+        setUser(u);
+        load();
+      })
+      .catch(() => navigate('/login'));
+  }, [navigate]);
 
-    fetchUserAndRequests();
-    
-    // Clean up any created object URLs
-    return () => {
-      if (pendingImageUrl) {
-        URL.revokeObjectURL(pendingImageUrl);
-      }
-    };
-  }, [navigate, form]);
-
-  const handleLogout = async () => {
+  const sendPending = async () => {
+    setSending(true);
+    setNotice(null);
     try {
-      await logout();
-      message.success('Logged out successfully');
-      navigate('/login');
-    } catch (error) {
-      console.error('Logout error:', error);
-      message.error('Failed to log out');
-    }
-  };
-
-  const handleViewDetails = (record) => {
-    setSelectedRequest(record);
-    setDetailsVisible(true);
-  };
-
-  const handleSubmitPendingRequest = async () => {
-    if (!pendingRequest) return;
-    
-    try {
-      setSubmittingPending(true);
-      
-      // We need to convert the imageDataUrl back to a File object
-      let imageFile;
-      
-      if (pendingRequest.imageDataUrl) {
-        // Convert the data URL to a Blob
-        const response = await fetch(pendingRequest.imageDataUrl);
-        const blob = await response.blob();
-        
-        // Create a File object from the Blob
-        imageFile = new File([blob], 'image.jpg', { type: blob.type });
-      } else {
-        // If we somehow have a direct imageFile, use it (fallback)
-        imageFile = pendingRequest.imageFile;
-      }
-      
-      if (!imageFile) {
-        throw new Error('Image file not found');
-      }
-      
-      await submitTactileRequest(
-        imageFile, 
-        pendingRequest.description, 
-        additionalInfo || pendingRequest.additionalInfo
-      );
-      
-      message.success('Tactile request submitted successfully!');
+      const blob = await (await fetch(pending.imageDataUrl)).blob();
+      await submitTactileRequest(new File([blob], 'image', { type: blob.type }), pending.description, pendingInfo);
       clearPendingTactileRequest();
-      setPendingRequest(null);
-      setPendingImageUrl(null);
-      setAdditionalInfo('');
-      await fetchRequests(); // Refresh the list
-    } catch (error) {
-      console.error('Error submitting pending request:', error);
-      message.error('Failed to submit request');
+      setPending(null);
+      setNotice({ type: 'success', text: 'Your request was sent.' });
+      load();
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message || 'Your request could not be sent. Try again.' });
     } finally {
-      setSubmittingPending(false);
+      setSending(false);
     }
   };
 
-  const handleAdditionalInfoChange = (e) => {
-    setAdditionalInfo(e.target.value);
+  const discard = () => {
+    clearPendingTactileRequest();
+    setPending(null);
+    setConfirmDiscard(false);
+    setNotice({ type: 'success', text: 'The unsent request was removed.' });
   };
 
-  const handleCreateNewRequest = () => {
-    navigate('/');
-  };
-
-  const getStatusTag = (status) => {
-    switch (status) {
-      case 'Requested':
-        return <Tag color="blue">Requested</Tag>;
-      case 'In Progress':
-        return <Tag color="orange">In Progress</Tag>;
-      case 'Completed':
-      case 'Generated':
-        return <Tag color="green">Completed</Tag>;
-      case 'Rejected':
-        return <Tag color="red">Rejected</Tag>;
-      default:
-        return <Tag>Unknown</Tag>;
-    }
-  };
-
-  const columns = [
-    {
-      title: 'Image',
-      dataIndex: 'imagePreview',
-      key: 'imagePreview',
-      render: (url) => url ? (
-        <Image 
-          src={url} 
-          alt="Tactile request image"
-          style={{ width: 80, height: 80, objectFit: 'cover' }}
-          preview={false}
-        />
-      ) : <Text type="secondary">No image</Text>,
-    },
-    {
-      title: 'Description',
-      dataIndex: 'description',
-      key: 'description',
-      ellipsis: true,
-      width: '30%',
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: getStatusTag,
-    },
-    {
-      title: 'Request Date',
-      dataIndex: 'requestDate',
-      key: 'requestDate',
-      render: (date) => new Date(date).toLocaleDateString(),
-    },
-    {
-      title: 'Actions',
-      key: 'actions',
-      render: (_, record) => (
-        <Button type="link" onClick={() => handleViewDetails(record)}>
-          View Details
-        </Button>
-      ),
-    },
-  ];
-
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <Spin size="large" />
-      </div>
-    );
-  }
-
-  // Use fallback dashboard if database error occurred
-  if (dbError) {
-    return (
-      <FallbackDashboard 
-        user={user} 
-        onLogout={handleLogout} 
-        onCreateNew={handleCreateNewRequest}
-      />
-    );
-  }
+  if (!user) return <div className="page"><LoadingStatus>Checking your account…</LoadingStatus></div>;
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Header style={{ 
-        background: '#fff', 
-        padding: '0 24px', 
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-      }}>
-        <div className="flex items-center gap-4">
-          <Button 
-            type="text" 
-            icon={<HomeOutlined />} 
-            onClick={() => navigate('/')}
-          >
-            Back to Home
-          </Button>
-          <Title level={3} style={{ margin: 0 }}>
-            Welcome, {user?.name || 'User'}
-          </Title>
+    <div className="page">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-h1">My requests</h1>
+          <p className="text-muted mt-1">Signed in as {user.name} ({user.email})</p>
         </div>
-        <Button type="link" icon={<LogoutOutlined />} onClick={handleLogout}>
-          Logout
-        </Button>
-      </Header>
-      
-      <Content style={{ padding: '24px' }}>
-        {pendingRequest ? (
-          <Card 
-            title={<Title level={4}>Pending Tactile Request</Title>}
-            style={{ marginBottom: 24 }}
-            extra={
-              <Button 
-                danger
-                onClick={() => {
-                  confirm({
-                    title: 'Are you sure you want to discard this pending request?',
-                    icon: <ExclamationCircleOutlined />,
-                    content: 'This action cannot be undone.',
-                    onOk() {
-                      clearPendingTactileRequest();
-                      setPendingRequest(null);
-                      setPendingImageUrl(null);
-                      message.success('Pending request discarded');
-                    },
-                  });
-                }}
-              >
-                Discard
-              </Button>
-            }
-          >
-            <Row gutter={24}>
-              <Col xs={24} sm={12} md={10} lg={8}>
-                {pendingImageUrl && (
-                  <Image
-                    src={pendingImageUrl}
-                    alt="Pending image"
-                    style={{ 
-                      width: '100%',
-                      maxHeight: 300,
-                      objectFit: 'contain',
-                      marginBottom: 16
-                    }}
-                  />
-                )}
-              </Col>
-              <Col xs={24} sm={12} md={14} lg={16}>
-                <Title level={5}>Generated Description:</Title>
-                <Paragraph style={{ 
-                  padding: 16, 
-                  background: '#f5f5f5', 
-                  borderRadius: 4, 
-                  marginBottom: 16 
-                }}>
-                  {pendingRequest.description}
-                </Paragraph>
-                
-                <Form
-                  form={form}
-                  layout="vertical"
-                  initialValues={{ additionalInfo: pendingRequest.additionalInfo || '' }}
-                >
-                  <Form.Item 
-                    name="additionalInfo" 
-                    label="Additional Information (optional):"
-                  >
-                    <TextArea 
-                      rows={4} 
-                      value={additionalInfo} 
-                      onChange={handleAdditionalInfoChange}
-                      placeholder="Add any additional details that might help with creating the tactile image"
-                    />
-                  </Form.Item>
-                </Form>
-                
-                <Button 
-                  type="primary" 
-                  size="large"
-                  block
-                  onClick={handleSubmitPendingRequest}
-                  loading={submittingPending}
-                >
-                  Submit Tactile Request
-                </Button>
-              </Col>
-            </Row>
-          </Card>
-        ) : (
-          <Card 
-            title={<Title level={4}>Create New Request</Title>}
-            style={{ marginBottom: 24, textAlign: 'center' }}
-          >
-            <Button 
-              type="primary" 
-              size="large" 
-              icon={<PlusOutlined />}
-              onClick={handleCreateNewRequest}
-            >
-              Create New Tactile Request
-            </Button>
-            <Paragraph style={{ marginTop: 16 }}>
-              Upload an image, get AI-generated description, and request a tactile version.
-            </Paragraph>
-          </Card>
-        )}
-        
-        <Divider />
-        
-        <Title level={4}>Your Tactile Requests</Title>
-        
-        <Table 
-          dataSource={requests} 
-          columns={columns} 
-          rowKey="id"
-          pagination={{ pageSize: 5 }}
-          locale={{ 
-            emptyText: (
-              <div style={{ padding: 24, textAlign: 'center' }}>
-                <FileImageOutlined style={{ fontSize: 36, color: '#ccc', marginBottom: 16 }} />
-                <p>No tactile requests found</p>
-                <Button type="primary" onClick={handleCreateNewRequest}>
-                  Create Your First Request
-                </Button>
-              </div>
-            ) 
-          }}
-        />
-        
-        <Modal
-          title="Request Details"
-          open={detailsVisible}
-          onCancel={() => setDetailsVisible(false)}
-          footer={[
-            <Button key="close" onClick={() => setDetailsVisible(false)}>
-              Close
-            </Button>
-          ]}
-          width={700}
-        >
-          {selectedRequest && (
+        <Link to="/describe-image" className="btn-primary"><Plus className="w-5 h-5" aria-hidden="true" /> New request</Link>
+      </div>
+
+      {notice && <Alert type={notice.type} className="mb-6">{notice.text}</Alert>}
+
+      {pending && (
+        <section aria-labelledby="pending-title" className="card p-6 mb-8 border-2 border-accent reveal-in">
+          <h2 id="pending-title" className="text-h2 mb-1">Not sent yet</h2>
+          <p className="text-muted mb-5">You started this request before logging in. Check it and send it.</p>
+          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            {pending.imageDataUrl && (
+              <img src={pending.imageDataUrl} alt="The image for this request" className="w-full max-h-72 object-contain rounded-control border-theme border-line bg-white p-2" />
+            )}
             <div>
-              <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                <Image
-                  src={selectedRequest.imagePreview}
-                  alt="Tactile request image"
-                  style={{ maxWidth: '100%', maxHeight: 400 }}
-                />
+              <h3 className="font-bold mb-1">Description</h3>
+              <p className="p-3 rounded-control bg-accent-tint mb-4 whitespace-pre-line">{pending.description}</p>
+              <label htmlFor="pending-info" className="field-label">Anything else the tactile artist should know? <span className="font-normal text-muted">(optional)</span></label>
+              <textarea id="pending-info" rows={3} value={pendingInfo} onChange={(e) => setPendingInfo(e.target.value)} className="field py-3" />
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="button" onClick={sendPending} aria-disabled={sending} className="btn-primary">
+                  {sending ? 'Sending…' : 'Send request'}
+                </button>
+                <button type="button" onClick={() => setConfirmDiscard(true)} className="btn-secondary">Remove</button>
               </div>
-              
-              <Paragraph>
-                <strong>Status:</strong> {getStatusTag(selectedRequest.status)}
-              </Paragraph>
-              
-              <Paragraph>
-                <strong>Description:</strong> {selectedRequest.description}
-              </Paragraph>
-              
-              {selectedRequest.additionalInfo && (
-                <Paragraph>
-                  <strong>Additional Information:</strong> {selectedRequest.additionalInfo}
-                </Paragraph>
-              )}
-              
-              <Paragraph>
-                <strong>Request Date:</strong> {new Date(selectedRequest.requestDate).toLocaleString()}
-              </Paragraph>
-              
-              {selectedRequest.estimatedCompletionDate && (
-                <Paragraph>
-                  <strong>Estimated Completion:</strong> {new Date(selectedRequest.estimatedCompletionDate).toLocaleString()}
-                </Paragraph>
-              )}
             </div>
-          )}
-        </Modal>
-      </Content>
-    </Layout>
+          </div>
+        </section>
+      )}
+
+      <h2 className="text-h2 mb-4">Your tactile requests</h2>
+      {requests === null && <LoadingStatus>Loading your requests…</LoadingStatus>}
+      {loadError && <Alert type="error" className="mb-4">{loadError}</Alert>}
+      {requests?.length === 0 && !loadError && (
+        <div className="card p-6 flex flex-col sm:flex-row gap-5 items-start">
+          <EmptyIcon />
+          <div>
+            <h3 className="text-h3 mb-2">No requests yet</h3>
+            <p className="text-muted mb-4">Upload an image, get a description, and ask for a tactile version.</p>
+            <Link to="/describe-image" className="btn-secondary">Describe an image</Link>
+          </div>
+        </div>
+      )}
+      {requests?.length > 0 && (
+        <Reveal as="ul" stagger className="grid gap-4 list-none p-0 m-0">
+          {requests.map((r) => (
+            <li key={r.id} className="card p-4 flex flex-col sm:flex-row gap-4 sm:items-center hover:border-accent transition-colors duration-150">
+              <div className="w-full sm:w-28 h-28 shrink-0 rounded-control border-theme border-line bg-white flex items-center justify-center overflow-hidden">
+                {r.imagePreview
+                  ? <img src={r.imagePreview} alt="" className="w-full h-full object-contain p-1" />
+                  : <span className="text-caption text-muted">No image</span>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="line-clamp-2">{r.description}</p>
+                <p className="mt-2 text-caption text-muted">
+                  Requested {shortDate(r.requestDate)}
+                  {r.estimatedCompletionDate && r.status !== 'Completed' ? ` · expected by ${shortDate(r.estimatedCompletionDate)}` : ''}
+                </p>
+              </div>
+              <div className="flex sm:flex-col items-center sm:items-end gap-3">
+                <StatusTag status={r.status} />
+                <button type="button" onClick={() => setSelected(r)} className="btn-secondary min-h-[44px] px-4">
+                  Details<span className="sr-only">: request from {shortDate(r.requestDate)}</span>
+                </button>
+              </div>
+            </li>
+          ))}
+        </Reveal>
+      )}
+
+      <Dialog open={Boolean(selected)} onClose={() => setSelected(null)} title="Request details" wide>
+        {selected && (
+          <div className="space-y-4">
+            {selected.imagePreview && (
+              <img src={selected.imagePreview} alt="The image for this request" className="w-full max-h-96 object-contain rounded-control border-theme border-line bg-white p-2" />
+            )}
+            <p><strong>Status:</strong> <StatusTag status={selected.status} /></p>
+            <div>
+              <h3 className="font-bold mb-1">Description</h3>
+              <p className="whitespace-pre-line">{selected.description}</p>
+            </div>
+            {selected.additionalInfo && (
+              <div>
+                <h3 className="font-bold mb-1">Additional information</h3>
+                <p>{selected.additionalInfo}</p>
+              </div>
+            )}
+            <p><strong>Requested:</strong> {shortDate(selected.requestDate)}</p>
+            {selected.estimatedCompletionDate && <p><strong>Expected by:</strong> {shortDate(selected.estimatedCompletionDate)}</p>}
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={confirmDiscard}
+        onClose={() => setConfirmDiscard(false)}
+        title="Remove the unsent request?"
+        footer={(
+          <>
+            <button type="button" onClick={() => setConfirmDiscard(false)} className="btn-secondary">Keep it</button>
+            <button type="button" onClick={discard} className="btn-primary !bg-[var(--error)]">Remove</button>
+          </>
+        )}
+      >
+        <p>The image and description you prepared will be removed from this browser. This cannot be undone.</p>
+      </Dialog>
+    </div>
   );
 };
 
-export default Dashboard; 
+export default Dashboard;

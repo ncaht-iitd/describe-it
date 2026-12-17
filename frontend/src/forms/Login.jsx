@@ -1,95 +1,61 @@
-// src/components/Login.js
-import React, { useState, useEffect } from 'react';
-import { Form, Input, Button, Card, Typography, Alert } from 'antd';
-import { MailOutlined, LockOutlined, HomeOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { login, isLoggedIn, getPendingTactileRequest } from '../services/authService';
-
-const { Title, Text } = Typography;
+import { Alert } from '../components/ui';
+import AuthCard from './AuthCard';
 
 const Login = () => {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const navigate = useNavigate();
 
+  useEffect(() => { document.title = 'Log in | Describe-it'; }, []);
+
+  // Already logged in: go straight to the requests page
   useEffect(() => {
-    const checkAuth = async () => {
-      const loggedIn = await isLoggedIn();
-      if (loggedIn) {
-        const pendingRequest = getPendingTactileRequest();
-        navigate('/dashboard', { 
-          state: { 
-            pendingRequest: pendingRequest ? true : false 
-          } 
-        });
-      }
-    };
-
-    checkAuth();
+    isLoggedIn().then((yes) => {
+      if (yes) navigate('/dashboard', { replace: true, state: { pendingRequest: Boolean(getPendingTactileRequest()) } });
+    });
   }, [navigate]);
 
-  const onFinish = async (values) => {
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) { setError('Enter your email and password.'); return; }
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      setError('');
-      await login(values.email, values.password);
-      
-      const pendingRequest = getPendingTactileRequest();
-      navigate('/dashboard', { 
-        state: { 
-          pendingRequest: pendingRequest ? true : false 
-        } 
-      });
+      await login(email, password);
+      navigate('/dashboard', { state: { pendingRequest: Boolean(getPendingTactileRequest()) } });
     } catch (err) {
-      setError(err.message || 'Failed to log in');
+      setError(err.message || 'You could not be logged in. Try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: 400, margin: '40px auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '16px' }}>
-        <Button 
-          type="link" 
-          icon={<HomeOutlined />} 
-          onClick={() => navigate('/')}
-        >
-          Back to Home
-        </Button>
-      </div>
-      <Card>
-        <Title level={2} style={{ textAlign: 'center' }}>Login</Title>
-        
-        {error && <Alert message={error} type="error" style={{ marginBottom: 16 }} />}
-        
-        <Form name="login" onFinish={onFinish} layout="vertical">
-          <Form.Item
-            name="email"
-            rules={[{ required: true, message: 'Please enter your email' }, { type: 'email', message: 'Please enter a valid email' }]}
-          >
-            <Input prefix={<MailOutlined />} placeholder="Email" />
-          </Form.Item>
-
-          <Form.Item
-            name="password"
-            rules={[{ required: true, message: 'Please enter your password' }]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="Password" />
-          </Form.Item>
-
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              Log in
-            </Button>
-          </Form.Item>
-        </Form>
-
-        <div style={{ marginTop: 16, textAlign: 'center' }}>
-          <Text>Don't have an account? <Link to="/signup">Sign up</Link></Text>
+    <AuthCard
+      title="Log in"
+      intro="Log in to send tactile requests and follow them."
+      footer={<>New to Describe-it? <Link to="/signup" className="font-bold">Create an account</Link></>}
+    >
+      {error && <Alert type="error" className="mb-5">{error}</Alert>}
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <div>
+          <label htmlFor="login-email" className="field-label">Email</label>
+          <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field" />
         </div>
-      </Card>
-    </div>
+        <div>
+          <label htmlFor="login-password" className="field-label">Password</label>
+          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
+        </div>
+        <button type="submit" aria-disabled={loading} className="btn-primary w-full">
+          {loading ? 'Logging in…' : 'Log in'}
+        </button>
+      </form>
+    </AuthCard>
   );
 };
 

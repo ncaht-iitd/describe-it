@@ -161,6 +161,50 @@ a:hover { color: var(--accent-hover); }
 .reveal-pending { opacity: 0; transform: translateY(16px); }
 .reveal-in { animation: di-fade-up 420ms ease-out both; }
 
+/* Staggered lists: the container stays put and its children ease in one after another */
+.reveal-stagger.reveal-pending { opacity: 1; transform: none; }
+.reveal-stagger.reveal-pending > * { opacity: 0; }
+.reveal-stagger.reveal-in { animation: none; }
+.reveal-stagger.reveal-in > * { animation: di-fade-up 420ms ease-out both; animation-delay: 660ms; }
+.reveal-stagger.reveal-in > :nth-child(1) { animation-delay: 0ms; }
+.reveal-stagger.reveal-in > :nth-child(2) { animation-delay: 60ms; }
+.reveal-stagger.reveal-in > :nth-child(3) { animation-delay: 120ms; }
+.reveal-stagger.reveal-in > :nth-child(4) { animation-delay: 180ms; }
+.reveal-stagger.reveal-in > :nth-child(5) { animation-delay: 240ms; }
+.reveal-stagger.reveal-in > :nth-child(6) { animation-delay: 300ms; }
+.reveal-stagger.reveal-in > :nth-child(7) { animation-delay: 360ms; }
+.reveal-stagger.reveal-in > :nth-child(8) { animation-delay: 420ms; }
+.reveal-stagger.reveal-in > :nth-child(9) { animation-delay: 480ms; }
+.reveal-stagger.reveal-in > :nth-child(10) { animation-delay: 540ms; }
+.reveal-stagger.reveal-in > :nth-child(11) { animation-delay: 600ms; }
+.reveal-stagger.reveal-in > :nth-child(12) { animation-delay: 660ms; }
+:root[data-reading="on"] .reveal-stagger > * { opacity: 1 !important; }
+
+/* Header: sticky on wider screens, with a thin line showing how far down the page you are */
+@media (min-width: 768px) {
+  html { scroll-padding-top: 6rem; } /* keep focused things and #anchors clear of the sticky header */
+  .site-header { position: sticky; top: 0; z-index: 30; }
+}
+.site-header { transition: box-shadow 200ms ease-out; }
+.site-header[data-scrolled="true"] { box-shadow: 0 1px 0 var(--border), 0 6px 20px -12px rgb(0 0 0 / 0.25); }
+.hero-rise { animation: di-fade-up 500ms ease-out both; }
+.scroll-progress { transform-origin: left center; transform: scaleX(var(--progress, 0)); }
+
+/* Back-to-top button fades and rises in */
+.to-top { transition: opacity 200ms ease-out, transform 200ms ease-out; }
+.to-top[data-shown="false"] { opacity: 0; transform: translateY(12px); pointer-events: none; }
+
+/* Dialogs and the chat panel open with a short fade-up */
+.dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+.dialog[open] { animation: di-fade-up 200ms ease-out both; }
+.chat-panel { animation: di-fade-up 200ms ease-out both; transform-origin: bottom right; }
+.chat-bubble { animation: di-fade-up 200ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-pending, .reveal-stagger > * { opacity: 1 !important; transform: none !important; }
+  .site-header, .to-top { transition: none; }
+}
+
 /* Windows High Contrast / forced colours: keep borders on controls and cards */
 @media (forced-colors: active) {
   .card, button, input, select, textarea { border: 1px solid CanvasText; }
