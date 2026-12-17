@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import PropTypes from 'prop-types';
-import { TraceIcon, WritingIcon, BrailleThinkingIcon, TactileRiseIcon, useReplayOnInteraction } from './Motion';
+import { TraceIcon, WritingIcon, BrailleThinkingIcon, TactileRiseIcon, useReplayOnInteraction, Reveal } from './Motion';
 
 // "What you can do" tiles. Each icon plays twice when it scrolls into view (the modern
 // version of the old site's icon-turns-into-GIF effect), and again on hover or focus.
@@ -42,11 +42,11 @@ export function FeatureList() {
     [TactileRiseIcon, 'Get a tactile version', 'Download a print-ready tactile graphic for swell paper or embossing, where one is available.'],
   ];
   return (
-    <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 list-none p-0 m-0">
+    <Reveal as="ul" stagger className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 list-none p-0 m-0">
       {features.map(([Icon, title, text]) => (
         <AnimatedTile key={title} Icon={Icon} title={title} text={text} headingLevel="h3" />
       ))}
-    </ul>
+    </Reveal>
   );
 }
 
@@ -67,7 +67,7 @@ export const TOOLS = [
 
 export function ToolList({ headingLevel = 'h3' }) {
   return (
-    <ul className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
+    <Reveal as="ul" stagger className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
       {TOOLS.map((t) => (
         <AnimatedTile
           key={t.to}
@@ -84,7 +84,7 @@ export function ToolList({ headingLevel = 'h3' }) {
           )}
         />
       ))}
-    </ul>
+    </Reveal>
   );
 }
 

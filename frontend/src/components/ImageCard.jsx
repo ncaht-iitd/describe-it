@@ -16,11 +16,11 @@ const ImageCard = ({ image, browse }) => {
   const grade = image.standard?.match(/\d+/)?.[0];
 
   return (
-    <li className="card relative flex flex-col overflow-hidden hover:border-accent focus-within:border-accent transition-colors duration-150">
+    <li className="group card relative flex flex-col overflow-hidden hover:border-accent hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 transition-[border-color,transform] duration-200 focus-within:border-accent">
       <div className="relative aspect-[4/3] bg-white border-b border-theme border-line flex items-center justify-center">
         {image.image_url ? (
           // Title and summary below carry the meaning, so the thumbnail itself is decorative
-          <img src={image.image_url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-3" />
+          <img src={image.image_url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-contain p-3 transition-transform duration-200 ease-out motion-safe:group-hover:scale-105" />
         ) : (
           <p className="text-small text-muted">Image not available</p>
         )}

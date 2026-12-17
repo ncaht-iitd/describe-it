@@ -7,7 +7,7 @@ import { Download } from 'lucide-react';
 
 import HTMLparser from "../components/HTMLparser";
 import { figureLabel } from "../lib/figures";
-import { LoadingStatus, SavedIcon } from "../components/Motion";
+import { LoadingStatus, SavedIcon, Reveal } from "../components/Motion";
 import DescriptionGenerator from "../components/DescriptionGenerator";
 import DiagramNavigator from "../components/DiagramNavigator";
 import { getImageDescription, updateUserReview, getPdfDownloadUrl } from "../api/config";
@@ -329,7 +329,7 @@ const DescriptionPage = () => {
       </ul>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-start">
-        <div className="space-y-6">
+        <Reveal stagger className="space-y-6">
           <figure className="card p-4 m-0 bg-white">
             {imgUrl ? (
               <img
@@ -361,9 +361,9 @@ const DescriptionPage = () => {
               {downloadStatus.error && <p className="mt-3 text-error font-bold">{downloadStatus.error}</p>}
             </div>
           </section>
-        </div>
+        </Reveal>
 
-        <div className="space-y-6">
+        <Reveal stagger className="space-y-6">
           <section aria-labelledby="description-heading" className="card p-6">
             <h2 id="description-heading" className="text-h2 mb-4">Description</h2>
             {altText && (
@@ -447,7 +447,7 @@ const DescriptionPage = () => {
               </form>
             </div>
           </details>
-        </div>
+        </Reveal>
       </div>
 
       {browse && <div className="mt-10"><DiagramNavigator image={imageDataFromSearch} browse={browse} placement="bottom" /></div>}

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogoLockup } from './Logo';
 import DisplaySettings from './DisplaySettings';
+import { useScrollEffects } from './ScrollEffects';
 import { getCurrentUser, logout } from '../services/authService';
 
 const NAV = [
@@ -22,6 +23,8 @@ const SiteHeader = () => {
   const loggedIn = Boolean(user);
   const location = useLocation();
   const navigate = useNavigate();
+  const headerRef = useRef(null);
+  useScrollEffects(headerRef);
 
   useEffect(() => {
     getCurrentUser().then(setUser).catch(() => setUser(null));
@@ -34,7 +37,7 @@ const SiteHeader = () => {
   };
 
   return (
-    <header className="bg-surface border-b border-theme border-line">
+    <header ref={headerRef} className="site-header relative bg-surface border-b border-theme border-line">
       <div className="max-w-content mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-8 gap-y-3">
         <Link to="/" aria-label="Describe-it home" className="no-underline rounded-control">
           <LogoLockup fontSize={22} />
@@ -72,6 +75,8 @@ const SiteHeader = () => {
           )}
         </div>
       </div>
+      {/* How far down the page you are (decorative) */}
+      <div aria-hidden="true" className="scroll-progress absolute left-0 right-0 -bottom-px h-[3px] bg-accent" />
     </header>
   );
 };
