@@ -32,15 +32,25 @@ Run the tests: `.venv/Scripts/python -m pytest -q`
 
 ## Change the prompt
 
-Copy `describe_service/prompts/describe-v1.md` to `describe-v2.md`, edit it, and set
-`DEFAULT_PROMPT=describe-v2`. Every generated description records the prompt version it used.
+The prompt is `describe_service/prompts/describe-v2.md`. It is split into sections (`SYSTEM`,
+`ALT_TEXT`, `LONG_DESCRIPTION`, `RULES`, `USER`) so a visitor can ask for the alt text, the long
+description, or both; the service adds the JSON format line itself. To change it, copy it to
+`describe-v3.md`, edit the copy, and set `DEFAULT_PROMPT=describe-v3`. Every generated description
+records the prompt version it used. (`describe-v1.md` is the older one-block prompt; it can only
+write both parts.)
 
 ## Deploy on Render (one web service per service)
 
-- Root directory: `services`
+- Language: Python 3. Branch: `main`. Root directory: `services`
 - Build command: `pip install -r describe_service/requirements.txt`
 - Start command: `uvicorn describe_service.main:app --host 0.0.0.0 --port $PORT`
-- Environment: `SERVICE_TOKEN`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`
+- Health check path: `/health`
+- Environment: `SERVICE_TOKEN` (required: a long random string), `OPENAI_API_KEY`, and optionally
+  `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` (a provider's models appear only when its key is set).
+  Python comes from `.python-version` (3.12).
 
-Then set `DESCRIBE_SERVICE_URL` (the service's Render address) and the same `SERVICE_TOKEN`
-on the gateway (backend) service.
+Without `SERVICE_TOKEN` the service refuses every `/v1` request that does not come from the same
+computer, so a deployed copy cannot be used by strangers to spend the API keys.
+
+Then set `DESCRIBE_SERVICE_URL` (the service's Render address, no trailing slash) and the same
+`SERVICE_TOKEN` on the gateway (backend) service.

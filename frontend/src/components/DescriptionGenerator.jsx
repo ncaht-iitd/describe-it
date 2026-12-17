@@ -17,6 +17,19 @@ const recall = (key) => { try { return localStorage.getItem(key); } catch { retu
 
 const sourceLabel = (g) => (g.source === 'library' ? 'Earlier library description' : g.model?.label || 'Unknown model');
 
+// What a visitor can ask for. The alt text and the long description are written separately,
+// so asking for only one is quicker and costs less.
+const CHOICES = [
+  { id: 'both', label: 'Alt text and long description', outputs: ['alt_text', 'long_description'], busy: 'alt text and a long description' },
+  { id: 'alt', label: 'Alt text only', hint: 'One sentence, up to 150 characters', outputs: ['alt_text'], busy: 'alt text' },
+  { id: 'long', label: 'Long description only', hint: 'A full, structured description', outputs: ['long_description'], busy: 'a long description' },
+];
+const partsOf = (g) => [g.alt_text && 'alt text', g.long_description && 'long description'].filter(Boolean);
+const partsLabel = (g) => {
+  const p = partsOf(g);
+  return p.length === 2 ? 'Alt text and long description' : p[0] ? p[0][0].toUpperCase() + p[0].slice(1) : '';
+};
+
 // Generate descriptions for one library diagram with a chosen model. Every result is kept
 // in the history; an admin can save one to the library (it replaces the library text,
 // which itself stays in the history).
@@ -25,6 +38,7 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
   const [models, setModels] = useState(null);
   const [modelsError, setModelsError] = useState('');
   const [model, setModel] = useState('');
+  const [choice, setChoice] = useState(() => (CHOICES.some((c) => c.id === recall('di-parts')) ? recall('di-parts') : 'both'));
   const [history, setHistory] = useState([]);
   const [shownId, setShownId] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +70,7 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
 
   const shown = history.find((g) => g._id === shownId);
   const selectedModel = models?.find((m) => m.id === model);
+  const selectedChoice = CHOICES.find((c) => c.id === choice) || CHOICES[0];
 
   const handleGenerate = async () => {
     if (busy || !model) return;
@@ -63,7 +78,7 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
     setError('');
     setSaveMessage({ type: '', text: '' });
     try {
-      const gen = await generateDescriptionFor(recordId, model);
+      const gen = await generateDescriptionFor(recordId, model, selectedChoice.outputs);
       setHistory((h) => [gen, ...h]);
       setShownId(gen._id);
       // Move focus to the new draft so keyboard and screen reader users land on it
@@ -100,10 +115,39 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
   return (
     <section aria-labelledby={`${id}-title`} className="card p-6">
       <h2 id={`${id}-title`} className="text-h2 mb-1">Generate a description</h2>
-      <p className="text-small text-muted mb-5">Choose a model and generate. Every result is kept in the history below.</p>
+      <p className="text-small text-muted mb-5">Choose what to write and a model, then generate. Every result is kept in the history below.</p>
 
       {models === null && <p className="text-muted">Loading models…</p>}
       {modelsError && <p role="alert" className="text-error font-bold">{modelsError}</p>}
+
+      {models?.length > 0 && (
+        <fieldset className="mb-5">
+          <legend className="field-label">What to write</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {CHOICES.map((c) => (
+              <label
+                key={c.id}
+                className={`flex items-start gap-3 min-h-[48px] p-3 rounded-control border-2 cursor-pointer transition-colors duration-150 ${
+                  choice === c.id ? 'border-accent bg-accent-tint' : 'border-control bg-surface hover:border-accent'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name={`${id}-parts`}
+                  value={c.id}
+                  checked={choice === c.id}
+                  onChange={() => { setChoice(c.id); remember('di-parts', c.id); }}
+                  className="mt-1 w-5 h-5 accent-[var(--accent)] shrink-0"
+                />
+                <span>
+                  <span className="block font-bold text-label">{c.label}</span>
+                  {c.hint && <span className="block text-caption text-muted mt-1">{c.hint}</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       {models?.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
@@ -130,7 +174,7 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
         {busy && (
           <p className="flex items-center gap-3 font-bold">
             <WritingIcon size={40} />
-            Writing a description with {selectedModel?.label}… This usually takes 5 to 30 seconds.
+            Writing {selectedChoice.busy} with {selectedModel?.label}… This usually takes {choice === 'alt' ? '3 to 10' : '5 to 30'} seconds.
           </p>
         )}
       </div>
@@ -157,8 +201,12 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
               <p>{shown.alt_text}</p>
             </>
           )}
-          <h4 className="font-bold mt-4 mb-1">Long description</h4>
-          <div className="prose-measure"><HTMLparser htmlString={shown.long_description} /></div>
+          {shown.long_description && (
+            <>
+              <h4 className="font-bold mt-4 mb-1">Long description</h4>
+              <div className="prose-measure"><HTMLparser htmlString={shown.long_description} /></div>
+            </>
+          )}
 
           {shown.saved_to_library_at && (
             <p className="mt-4 flex items-center gap-2 font-bold text-success">
@@ -171,7 +219,10 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
               <p className="font-bold">Save in the library?</p>
               {canSave ? (
                 <>
-                  <p className="text-small text-muted mt-1">This replaces the library description. The current one stays in the history.</p>
+                  <p className="text-small text-muted mt-1">
+                    This replaces the library&apos;s {partsOf(shown).join(' and ')}
+                    {partsOf(shown).length === 1 ? '; the rest stays as it is' : ''}. The current text stays in the history.
+                  </p>
                   <div className="mt-3 flex flex-wrap gap-3">
                     <button type="button" onClick={handleSave} aria-disabled={saving} className="btn-primary">
                       {saving ? 'Saving…' : 'Save to library'}
@@ -210,6 +261,7 @@ const DescriptionGenerator = ({ recordId, onSaved }) => {
                   className={`w-full text-left min-h-[44px] py-2 px-2 rounded-control flex flex-wrap gap-x-3 gap-y-1 items-baseline hover:bg-accent-tint ${g._id === shownId ? 'bg-accent-tint' : ''}`}
                 >
                   <span className="font-bold">{sourceLabel(g)}</span>
+                  {g.source !== 'library' && partsOf(g).length === 1 && <span className="text-caption">{partsLabel(g)}</span>}
                   <span className="text-caption text-muted">{when(g.created_at)}</span>
                   {g.saved_to_library_at && <span className="chip border-[var(--success)] text-success">In library</span>}
                   {g._id === shownId && <span className="text-caption text-accent font-bold">Showing</span>}

@@ -41,7 +41,7 @@ async function call(path, options = {}) {
 
 const listModels = () => call('/v1/models');
 
-const describe = ({ base64, mediaType, model, promptVersion, context }) => call('/v1/describe', {
+const describe = ({ base64, mediaType, model, promptVersion, context, outputs }) => call('/v1/describe', {
   method: 'POST',
   body: JSON.stringify({
     image_base64: base64,
@@ -49,6 +49,7 @@ const describe = ({ base64, mediaType, model, promptVersion, context }) => call(
     model,
     prompt_version: promptVersion || undefined,
     context,
+    outputs,
   }),
 });
 

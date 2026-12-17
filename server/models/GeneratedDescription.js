@@ -7,7 +7,9 @@ const GeneratedDescriptionSchema = new mongoose.Schema({
   // 'generated' for model output; 'library' for a library description kept before it was replaced
   source: { type: String, enum: ['generated', 'library'], default: 'generated' },
   alt_text: { type: String, default: '' },
-  long_description: { type: String, required: true },
+  long_description: { type: String, default: '' },
+  // What was asked for: alt_text, long_description or both
+  outputs: { type: [String], default: undefined },
   model: {
     id: String,        // id from the Describe service catalogue, e.g. "gpt-5.5"
     label: String,     // e.g. "GPT-5.5"

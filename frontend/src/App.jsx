@@ -30,6 +30,12 @@ const ProtectedRoute = ({ children }) => {
 
 ProtectedRoute.propTypes = { children: PropTypes.node };
 
+// A new diagram (including one opened with Previous/Next) starts the diagram page afresh
+const DescriptionRoute = () => {
+  const { state } = useLocation();
+  return <DescriptionPage key={state?.imageData?._id || 'none'} />;
+};
+
 // Start each new page at the top
 const ScrollToTop = () => {
   const { pathname, search } = useLocation();
@@ -46,7 +52,7 @@ function App() {
         <Route path="/search-results" element={<SearchResults />} />
         <Route path="/collections" element={<CollectionsIndex />} />
         <Route path="/collections/:id" element={<CollectionPage />} />
-        <Route path="/description" element={<DescriptionPage />} />
+        <Route path="/description" element={<DescriptionRoute />} />
         <Route path="/tools" element={<Tools />} />
         <Route path="/describe-image" element={<DescribeImage />} />
         <Route path="/file-extractor" element={<FileExtractor />} />

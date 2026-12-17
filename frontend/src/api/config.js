@@ -240,9 +240,9 @@ export async function getDescriptionHistory(recordId) {
   return res.data.data;
 }
 
-export async function generateDescriptionFor(recordId, model) {
+export async function generateDescriptionFor(recordId, model, outputs) {
   try {
-    const res = await axios.post(`${baseURI}/api/records/${recordId}/descriptions`, { model }, { timeout: 150000 });
+    const res = await axios.post(`${baseURI}/api/records/${recordId}/descriptions`, { model, outputs }, { timeout: 150000 });
     return res.data.data;
   } catch (err) {
     throw new Error(errorMessage(err, 'The description could not be generated. Try again or choose another model.'));

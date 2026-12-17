@@ -5,7 +5,7 @@ import { getCollections } from '../api/config';
 import CollectionCard from '../components/CollectionCard';
 import ImageUploadComponent from '../forms/ImageUpload';
 import { ToolList } from '../components/FeatureCards';
-import { LoadingStatus } from '../components/Motion';
+import { LoadingStatus, Reveal } from '../components/Motion';
 
 const usePageTitle = (title) => useEffect(() => { document.title = `${title} | Describe-it`; }, [title]);
 
@@ -27,9 +27,11 @@ export function CollectionsIndex() {
       <PageHeader title="Collections" intro="Each collection groups diagrams from one source. Open one to browse every diagram in it." />
       {error && <p role="alert" className="text-error font-bold">The collections did not load. Reload the page to try again.</p>}
       {!error && collections.length === 0 && <LoadingStatus>Loading collections… The server can take up to a minute to wake up.</LoadingStatus>}
-      <ul className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
-        {collections.map((c) => <CollectionCard key={c.id} collection={c} headingLevel="h2" />)}
-      </ul>
+      {collections.length > 0 && (
+        <Reveal as="ul" stagger className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
+          {collections.map((c) => <CollectionCard key={c.id} collection={c} headingLevel="h2" />)}
+        </Reveal>
+      )}
     </div>
   );
 }
@@ -103,8 +105,8 @@ export function AccessibilityStatement() {
         </ul>
         <h2 className="text-h2 pt-4">Known problems</h2>
         <p>
-          The account pages and the batch tools have not yet been redesigned and may be harder to use.
           Many diagrams in the new NCERT Science collection do not have descriptions yet.
+          AI-written descriptions are drafts and may contain mistakes until they are reviewed.
         </p>
         <h2 className="text-h2 pt-4">Tell us about a problem</h2>
         <p>

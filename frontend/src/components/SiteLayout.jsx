@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
+import { BackToTop } from './ScrollEffects';
 
 // Frame shared by every page: skip link, header, one <main> landmark, footer.
 // Pages render their content (starting with one h1) inside <main>.
@@ -12,6 +13,7 @@ const SiteLayout = ({ children }) => (
       {children}
     </main>
     <SiteFooter />
+    <BackToTop />
   </div>
 );
 

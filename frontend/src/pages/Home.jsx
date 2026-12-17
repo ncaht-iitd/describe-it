@@ -24,15 +24,15 @@ function Home() {
         <div className="max-w-content mx-auto px-4 sm:px-6 py-12 md:py-16 grid gap-10 md:grid-cols-[1fr_1.1fr] items-center">
           <div>
             <div className="mb-8"><LogoReveal size={72} /></div>
-            <h1 id="home-title" className="text-h1 md:text-display mb-4">
+            <h1 id="home-title" className="text-h1 md:text-display mb-4 hero-rise" style={{ animationDelay: '150ms' }}>
               Accessible descriptions of educational diagrams
             </h1>
-            <p className="text-body-lg text-muted prose-measure">
+            <p className="text-body-lg text-muted prose-measure hero-rise" style={{ animationDelay: '300ms' }}>
               Search {total ? total.toLocaleString('en-IN') : 'thousands of'} NCERT diagrams, read clear descriptions
               written for screen reader users, and download tactile versions to print.
             </p>
           </div>
-          <SearchForm collections={collections} />
+          <div className="hero-rise" style={{ animationDelay: '450ms' }}><SearchForm collections={collections} /></div>
         </div>
       </section>
 
@@ -54,9 +54,11 @@ function Home() {
         {!collectionsError && collections.length === 0 && (
           <LoadingStatus>Loading collections… The server can take up to a minute to wake up.</LoadingStatus>
         )}
-        <ul className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
-          {collections.map((c) => <CollectionCard key={c.id} collection={c} />)}
-        </ul>
+        {collections.length > 0 && (
+          <Reveal as="ul" stagger className="grid gap-6 md:grid-cols-3 list-none p-0 m-0">
+            {collections.map((c) => <CollectionCard key={c.id} collection={c} />)}
+          </Reveal>
+        )}
       </Reveal>
 
       <Reveal as="section" aria-labelledby="tools-title" className="page pt-0">

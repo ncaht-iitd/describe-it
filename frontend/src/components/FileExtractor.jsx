@@ -1,92 +1,65 @@
-// src/components/FileExtractor.jsx
 import { useState } from 'react';
+import { Download } from 'lucide-react';
 import { uploadFilesForExtraction } from '../services/extractorService';
+import { Alert, FilePicker, PageHeader } from './ui';
+import { LoadingStatus } from './Motion';
 
+// Pull every image out of PDFs (or a set of images) into one download.
 const FileExtractor = () => {
   const [files, setFiles] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [downloadUrl, setDownloadUrl] = useState(null);
-  const [errorMessage, setErrorMessage] = useState(null);
-  
-  const handleFileChange = (e) => {
-    setFiles(Array.from(e.target.files));
-    setErrorMessage(null); // Clear any previous errors when files change
-    setDownloadUrl(null); // Clear any previous download URL
-  };
-  
-  const handleSubmit = async (e) => {
+  const [error, setError] = useState('');
+
+  const choose = (list) => { setFiles(list); setError(''); setDownloadUrl(null); };
+
+  const submit = async (e) => {
     e.preventDefault();
-    if (!files.length) return;
-    
-    setIsLoading(true);
-    setErrorMessage(null);
-    
+    if (!files.length) { setError('Choose at least one PDF or image.'); return; }
+    setLoading(true);
+    setError('');
     try {
-      const url = await uploadFilesForExtraction(files);
-      console.log("Received download URL:", url);
-      
-      // Set the download URL
-      setDownloadUrl(url);
-    } catch (error) {
-      console.error('Error:', error);
-      setErrorMessage(error.message || 'An error occurred during file processing');
+      setDownloadUrl(await uploadFilesForExtraction(files));
+    } catch (err) {
+      setError(err.message || 'The images could not be extracted. Try again.');
       setDownloadUrl(null);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
-  
+
   return (
-    <div className="max-w-md mx-auto p-6 bg-gray-900 rounded-lg shadow-md">
-      <h2 className="text-2xl font-bold mb-4 text-yellow-400">Image Extractor</h2>
-      
-      {errorMessage && (
-        <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
-          {errorMessage}
-        </div>
-      )}
-      
-      <form onSubmit={handleSubmit}>
-        <div className="mb-4">
-          <label className="block text-gray-300 mb-2">
-            Upload PDF or Images
-          </label>
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.jpg,.jpeg,.png,.gif,.bmp"
-            onChange={handleFileChange}
-            className="w-full px-3 py-2 border border-gray-700 rounded-md bg-gray-800 text-gray-300"
-          />
-          <p className="mt-1 text-sm text-gray-500">
-            Supported formats: PDF, JPG, PNG, GIF, BMP
-          </p>
-        </div>
-        <button
-          type="submit"
-          disabled={!files.length || isLoading}
-          className={`w-full py-2 px-4 rounded-md text-white ${
-            !files.length || isLoading 
-              ? 'bg-gray-400' 
-              : 'bg-blue-500 hover:bg-blue-600'
-          }`}
-        >
-          {isLoading ? 'Processing...' : 'Extract Images'}
+    <div className="page">
+      <PageHeader
+        title="Extract images"
+        parent={{ to: '/tools', label: 'Tools' }}
+        intro="Upload textbook PDFs or images. You get one download with every image found, ready to describe."
+      />
+      <form onSubmit={submit} noValidate className="card p-6 space-y-5 max-w-2xl">
+        <FilePicker
+          label="PDFs or images"
+          hint="PDF, JPG, PNG, GIF or BMP. You can choose several."
+          accept=".pdf,.jpg,.jpeg,.png,.gif,.bmp"
+          multiple
+          files={files}
+          onChange={choose}
+          disabled={loading}
+        />
+        {error && <Alert type="error">{error}</Alert>}
+        <button type="submit" aria-disabled={loading} className="btn-primary">
+          {loading ? 'Extracting…' : 'Extract images'}
         </button>
-      </form>
-      
-      {downloadUrl && (
-        <div className="mt-4">
-          <a 
-            href={downloadUrl}
-            className="block w-full text-center py-2 px-4 bg-green-500 hover:bg-green-600 text-white rounded-md"
-            target="_blank" 
-            rel="noopener noreferrer"
-          >
-            Download Extracted Images
-          </a>
+        <div aria-live="polite">
+          {loading && <LoadingStatus>Finding the images in your files… Large PDFs can take a minute.</LoadingStatus>}
         </div>
-      )}
+        {downloadUrl && (
+          <Alert type="success" title="Your images are ready">
+            <a href={downloadUrl} target="_blank" rel="noopener noreferrer" className="btn-primary mt-3">
+              <Download className="w-5 h-5" aria-hidden="true" /> Download extracted images
+            </a>
+          </Alert>
+        )}
+      </form>
     </div>
   );
 };

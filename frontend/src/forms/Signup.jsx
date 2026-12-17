@@ -1,110 +1,89 @@
-// src/components/Signup.js
-import React, { useState } from 'react';
-import { Form, Input, Button, Card, Typography, Alert, message } from 'antd';
-import { UserOutlined, MailOutlined, LockOutlined, HomeOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { signup } from '../services/authService';
+import { Alert } from '../components/ui';
+import AuthCard from './AuthCard';
 
-const { Title, Text } = Typography;
+const MIN_PASSWORD = 8;
+const TOO_SHORT = `Use at least ${MIN_PASSWORD} characters.`;
 
 const Signup = () => {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const onFinish = async (values) => {
+  useEffect(() => { document.title = 'Create an account | Describe-it'; }, []);
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  // Each rule: [field, is it wrong?, message]. Messages for the fields that are wrong, in form order.
+  const validate = () => {
+    const rules = [
+      ['name', !form.name.trim(), 'Enter your name.'],
+      ['email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()), 'Enter a valid email address, like name@example.com.'],
+      ['password', form.password.length < MIN_PASSWORD, TOO_SHORT],
+      ['confirm', form.confirm !== form.password, 'The two passwords are different.'],
+    ];
+    return Object.fromEntries(rules.filter(([, wrong]) => wrong).map(([key, , message]) => [key, message]));
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length) {
+      document.getElementById(`signup-${Object.keys(found)[0]}`)?.focus();
+      return;
+    }
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      setError('');
-      await signup(values.email, values.password, values.name);
-      message.success('Account created successfully!');
+      await signup(form.email, form.password, form.name);
       navigate('/dashboard');
     } catch (err) {
-      console.error('Signup error:', err);
-      setError(err.message || 'Failed to create account');
+      setError(err.message || 'Your account could not be created. Try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div style={{ maxWidth: 400, margin: '40px auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '16px' }}>
-        <Button 
-          type="link" 
-          icon={<HomeOutlined />} 
-          onClick={() => navigate('/')}
-        >
-          Back to Home
-        </Button>
-      </div>
-      <Card>
-        <Title level={2} style={{ textAlign: 'center' }}>Sign Up</Title>
-        
-        {error && <Alert message={error} type="error" style={{ marginBottom: 16 }} />}
-        
-        <Form
-          name="signup"
-          onFinish={onFinish}
-          layout="vertical"
-        >
-          <Form.Item
-            name="name"
-            rules={[{ required: true, message: 'Please enter your name' }]}
-          >
-            <Input prefix={<UserOutlined />} placeholder="Full Name" />
-          </Form.Item>
-
-          <Form.Item
-            name="email"
-            rules={[
-              { required: true, message: 'Please enter your email' },
-              { type: 'email', message: 'Please enter a valid email' }
-            ]}
-          >
-            <Input prefix={<MailOutlined />} placeholder="Email" />
-          </Form.Item>
-
-          <Form.Item
-            name="password"
-            rules={[
-              { required: true, message: 'Please enter your password' },
-              { min: 8, message: 'Password must be at least 8 characters' }
-            ]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="Password" />
-          </Form.Item>
-
-          <Form.Item
-            name="confirmPassword"
-            dependencies={['password']}
-            rules={[
-              { required: true, message: 'Please confirm your password' },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  if (!value || getFieldValue('password') === value) {
-                    return Promise.resolve();
-                  }
-                  return Promise.reject(new Error('Passwords do not match'));
-                },
-              }),
-            ]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="Confirm Password" />
-          </Form.Item>
-
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block loading={loading}>
-              Sign Up
-            </Button>
-          </Form.Item>
-        </Form>
-
-        <div style={{ marginTop: 16, textAlign: 'center' }}>
-          <Text>Already have an account? <Link to="/login">Log in</Link></Text>
-        </div>
-      </Card>
+  const field = (key, label, type, autoComplete, hint) => (
+    <div>
+      <label htmlFor={`signup-${key}`} className="field-label">{label}</label>
+      {hint && <p id={`signup-${key}-hint`} className="text-caption text-muted -mt-1 mb-2">{hint}</p>}
+      <input
+        id={`signup-${key}`}
+        type={type}
+        autoComplete={autoComplete}
+        value={form[key]}
+        onChange={set(key)}
+        aria-invalid={errors[key] ? 'true' : undefined}
+        aria-describedby={[hint && `signup-${key}-hint`, errors[key] && `signup-${key}-error`].filter(Boolean).join(' ') || undefined}
+        className={`field ${errors[key] ? 'border-[var(--error)]' : ''}`}
+      />
+      {errors[key] && <p id={`signup-${key}-error`} className="mt-2 text-small text-error font-bold">{errors[key]}</p>}
     </div>
+  );
+
+  return (
+    <AuthCard
+      title="Create an account"
+      intro="With an account you can request tactile versions of images and follow your requests."
+      footer={<>Already have an account? <Link to="/login" className="font-bold">Log in</Link></>}
+    >
+      {error && <Alert type="error" className="mb-5">{error}</Alert>}
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        {field('name', 'Full name', 'text', 'name')}
+        {field('email', 'Email', 'email', 'email')}
+        {field('password', 'Password', 'password', 'new-password', `At least ${MIN_PASSWORD} characters.`)}
+        {field('confirm', 'Confirm password', 'password', 'new-password')}
+        <button type="submit" aria-disabled={loading} className="btn-primary w-full">
+          {loading ? 'Creating your account…' : 'Create account'}
+        </button>
+      </form>
+    </AuthCard>
   );
 };
 

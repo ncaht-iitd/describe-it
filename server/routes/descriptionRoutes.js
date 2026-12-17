@@ -11,6 +11,14 @@ const { imageBase64 } = require('../lib/media');
 
 const router = express.Router();
 
+const PARTS = ['alt_text', 'long_description'];
+// "What to write" from the page: alt text, long description, or both (the default)
+function readOutputs(value) {
+  if (value === undefined || value === null) return PARTS;
+  const list = (Array.isArray(value) ? value : [value]).filter((p) => PARTS.includes(p));
+  return list.length ? PARTS.filter((p) => list.includes(p)) : null;
+}
+
 // Each generation is a paid model call; limit how fast one visitor can run them
 const generateLimit = rateLimit({
   windowMs: 60 * 1000,
@@ -62,6 +70,8 @@ router.post('/records/:id/descriptions', generateLimit, async (req, res) => {
   try {
     const { model, prompt_version: promptVersion } = req.body || {};
     if (!model) return res.status(400).json({ success: false, error: 'Choose a model first.' });
+    const outputs = readOutputs(req.body?.outputs);
+    if (!outputs) return res.status(400).json({ success: false, error: 'Choose alt text, long description or both.' });
     const record = await findRecord(req, res);
     if (!record) return undefined;
     const image = imageBase64(record);
@@ -72,6 +82,7 @@ router.post('/records/:id/descriptions', generateLimit, async (req, res) => {
       mediaType: image.mediaType,
       model,
       promptVersion,
+      outputs,
       context: {
         subject: record.subject || '',
         grade: (record.standard || '').match(/\d+/)?.[0] || '',
@@ -82,8 +93,9 @@ router.post('/records/:id/descriptions', generateLimit, async (req, res) => {
 
     const saved = await GeneratedDescription.create({
       record: record._id,
-      alt_text: result.alt_text,
-      long_description: result.long_description,
+      alt_text: outputs.includes('alt_text') ? result.alt_text || '' : '',
+      long_description: outputs.includes('long_description') ? result.long_description || '' : '',
+      outputs,
       model: result.model,
       prompt_version: result.prompt_version,
       usage: result.usage,
@@ -104,25 +116,28 @@ router.post('/records/:id/descriptions/:genId/save', auth.requireAdmin, async (r
     if (!gen) return res.status(404).json({ success: false, error: 'Description not found.' });
 
     // Keep the description being replaced, so nothing written by hand is ever lost
-    const current = (record.description || '').trim();
+    // (both parts are kept together, since a draft may replace only one of them)
+    const current = (record.description || '').trim() || (record.alt_text || '').trim();
     const alreadyKept = current && await GeneratedDescription.exists({
       record: record._id,
-      long_description: record.description,
+      long_description: record.description || '',
+      alt_text: record.alt_text || '',
     });
     if (current && !alreadyKept) {
       await GeneratedDescription.create({
         record: record._id,
         source: 'library',
         alt_text: record.alt_text || '',
-        long_description: record.description,
+        long_description: record.description || '',
         model: { label: 'Library (before replacement)' },
       });
     }
 
     const now = new Date();
     const by = req.user.email || req.user.name || req.user.id;
-    record.description = gen.long_description;
-    record.alt_text = gen.alt_text;
+    // Replace only what this draft has: an alt-text-only draft keeps the long description, and so on
+    if (gen.long_description) record.description = gen.long_description;
+    if (gen.alt_text) record.alt_text = gen.alt_text;
     record.description_meta = {
       generation_id: gen._id,
       model_label: gen.model?.label,

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Mic, X, Globe } from 'lucide-react';
-import axios from 'axios';
-import { baseURI, askMore } from "../api/config";  // Update with the correct path
+import { MessageCircle, Send, Mic, X } from 'lucide-react';
+import PropTypes from 'prop-types';
+import { askMore } from '../api/config';
+import { BrailleThinkingIcon } from './Motion';
 
 // Language configuration
 const LANGUAGES = {
@@ -15,37 +16,19 @@ const LANGUAGES = {
   // 'de-DE': { label: 'German', nativeName: 'Deutsch' },
 };
 
-const Chatbot = ({ figNo, description, imageData }) => {
+const Chatbot = ({ figNo, imageData }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [userInput, setUserInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState('en-US');
-  const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   
   // Use useRef to maintain reference throughout component lifecycle
   const recognitionRef = useRef(null);
 
   // Check if we have valid image data for chat
   const hasValidData = imageData && imageData.subject && imageData.standard && imageData.chapter;
-  const hasIdentifier = figNo || imageData?.image_name;
-
-  // Debug log for props
-  useEffect(() => {
-    console.log('Chatbot props:', {
-      figNo: figNo || 'Not provided',
-      hasDescription: !!description,
-      imageData: {
-        subject: imageData?.subject,
-        standard: imageData?.standard,
-        chapter: imageData?.chapter?.name,
-        image_name: imageData?.image_name,
-        hasValidData,
-        hasIdentifier
-      }
-    });
-  }, [figNo, description, imageData, hasValidData, hasIdentifier]);
 
   // Initialize or reset speech recognition when language changes
   useEffect(() => {
@@ -84,13 +67,11 @@ const Chatbot = ({ figNo, description, imageData }) => {
       // Setup event handlers
       recognitionRef.current.onstart = () => {
         setIsListening(true);
-        console.log(`Started listening in ${LANGUAGES[selectedLanguage].label}`);
       };
       
       recognitionRef.current.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         setUserInput(transcript);
-        console.log(`Recognized speech: ${transcript}`);
       };
       
       recognitionRef.current.onerror = (event) => {
@@ -100,7 +81,6 @@ const Chatbot = ({ figNo, description, imageData }) => {
       
       recognitionRef.current.onend = () => {
         setIsListening(false);
-        console.log('Speech recognition ended');
       };
     } else {
       console.warn('Speech recognition is not supported in this browser.');
@@ -124,10 +104,13 @@ const Chatbot = ({ figNo, description, imageData }) => {
     }
   };
 
-  const changeLanguage = (langCode) => {
-    setSelectedLanguage(langCode);
-    setShowLanguageMenu(false);
-  };
+  const changeLanguage = (langCode) => setSelectedLanguage(langCode);
+
+  const toggleRef = useRef(null);
+  const inputRef = useRef(null);
+  const close = () => { setIsOpen(false); setTimeout(() => toggleRef.current?.focus(), 0); };
+  // Put the cursor in the question box when the panel opens
+  useEffect(() => { if (isOpen) inputRef.current?.focus(); }, [isOpen]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -178,127 +161,119 @@ const Chatbot = ({ figNo, description, imageData }) => {
     }
   };
 
+  const langLabel = LANGUAGES[selectedLanguage]?.label || 'English';
+
   return (
-    <div className="fixed bottom-4 right-4 z-50">
+    <div className="fixed bottom-4 right-4 z-40 print:hidden">
       {!isOpen ? (
         <button
+          ref={toggleRef}
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center space-x-2 bg-blue-500 hover:bg-blue-600 text-white rounded-full p-4 shadow-lg transition-colors"
-          aria-label="Open chat"
+          className="chat-fab inline-flex items-center gap-2 min-h-[52px] px-5 rounded-full bg-accent text-on-accent font-bold text-label shadow-lg hover:bg-accent-hover transition-colors duration-150"
         >
-          <MessageCircle className="w-6 h-6" />
-          <span>Ask More</span>
+          <MessageCircle className="w-6 h-6" aria-hidden="true" />
+          Ask about this diagram
         </button>
       ) : (
-        <div className="bg-white rounded-lg shadow-xl w-96 h-[500px] flex flex-col">
-          <div className="flex justify-between items-center p-4 border-b">
-            <h3 className="font-semibold text-gray-800">
-              Ask More Questions {figNo ? `(Figure ${figNo})` : 
-                imageData?.image_name ? `(Diagram ${imageData.image_name.split(/[_-]/).pop().replace(/\.[^/.]+$/, "")})` : 
-                ''}
-            </h3>
-            <div className="flex items-center space-x-2">
-              <div className="relative">
-                <button
-                  onClick={() => setShowLanguageMenu(!showLanguageMenu)}
-                  className="text-gray-500 hover:text-gray-700 p-1 rounded-full hover:bg-gray-100"
-                  aria-label="Change language"
-                >
-                  <Globe className="w-5 h-5" />
-                </button>
-                {showLanguageMenu && (
-                  <div className="absolute right-0 mt-2 w-40 bg-white rounded-md shadow-lg z-10 border">
-                    <ul className="py-1">
-                      {Object.entries(LANGUAGES).map(([code, { label, nativeName }]) => (
-                        <li key={code}>
-                          <button
-                            onClick={() => changeLanguage(code)}
-                            className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-100 ${
-                              selectedLanguage === code ? 'bg-blue-50 text-blue-600' : 'text-gray-700'
-                            }`}
-                          >
-                            {label} ({nativeName})
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+        <section
+          aria-label="Ask about this diagram"
+          onKeyDown={(e) => { if (e.key === 'Escape') close(); }}
+          className="chat-panel card shadow-2xl w-[min(24rem,calc(100vw-2rem))] h-[min(34rem,calc(100vh-6rem))] flex flex-col overflow-hidden"
+        >
+          <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-theme border-line">
+            <h2 className="text-h3">Ask about this diagram</h2>
+            <button type="button" onClick={close} className="inline-flex items-center justify-center w-11 h-11 rounded-control hover:bg-accent-tint" aria-label="Close">
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div role="group" aria-label="Language" className="flex gap-2 px-4 pt-3">
+            {Object.entries(LANGUAGES).map(([code, { label, nativeName }]) => (
               <button
-                onClick={() => setIsOpen(false)}
-                className="text-gray-500 hover:text-gray-700"
-                aria-label="Close chat"
+                key={code}
+                type="button"
+                aria-pressed={selectedLanguage === code}
+                onClick={() => changeLanguage(code)}
+                lang={code}
+                className={`chip min-h-[36px] px-3 text-small font-bold ${selectedLanguage === code ? 'bg-accent-tint border-accent text-accent' : 'hover:border-accent'}`}
               >
-                <X className="w-5 h-5" />
+                {selectedLanguage === code && <span aria-hidden="true">✓</span>} {label === nativeName ? label : `${label} · ${nativeName}`}
               </button>
-            </div>
+            ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div aria-live="polite" className="flex-1 overflow-y-auto p-4 space-y-3">
+            {messages.length === 0 && (
+              <p className="text-small text-muted">
+                Ask anything about this diagram, for example “What does the arrow show?” You can type or use the microphone.
+              </p>
+            )}
             {messages.map((message, index) => (
               <div key={index} className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div 
-                  className={`max-w-[80%] p-3 rounded-lg ${
-                    message.type === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-800'
+                <p
+                  lang={message.language}
+                  className={`chat-bubble max-w-[85%] px-3 py-2 rounded-card whitespace-pre-line ${
+                    message.type === 'user' ? 'bg-accent text-on-accent rounded-br-sm' : 'bg-accent-tint text-ink rounded-bl-sm'
                   }`}
                 >
+                  <span className="sr-only">{message.type === 'user' ? 'You: ' : 'Answer: '}</span>
                   {message.content}
-                  {message.language && message.language !== 'en-US' && (
-                    <div className="text-xs opacity-75 mt-1">
-                      Input language: {LANGUAGES[message.language]?.label || message.language}
-                    </div>
-                  )}
-                </div>
+                </p>
               </div>
             ))}
             {isLoading && (
-              <div className="flex justify-start">
-                <div className="bg-gray-100 text-gray-800 p-3 rounded-lg">Thinking...</div>
+              <div className="flex items-center gap-2 text-small text-muted">
+                <BrailleThinkingIcon size={28} /> Thinking…
               </div>
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="p-4 border-t">
-            <div className="flex space-x-2">
+          <form onSubmit={handleSubmit} className="p-3 border-t border-theme border-line">
+            <label htmlFor="chat-input" className="sr-only">Your question in {langLabel}</label>
+            <div className="flex gap-2">
               <input
+                ref={inputRef}
+                id="chat-input"
                 type="text"
                 value={userInput}
                 onChange={(e) => setUserInput(e.target.value)}
-                placeholder={hasValidData
-                  ? `Type your question in ${LANGUAGES[selectedLanguage]?.label || 'selected language'}...` 
-                  : "Please wait for image data to load..."
-                }
-                className="flex-1 p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder={hasValidData ? `Ask in ${langLabel}…` : 'Loading the diagram…'}
+                className="field min-h-[44px] flex-1 min-w-0 text-small"
                 disabled={isLoading || !hasValidData}
               />
-              <button
-                type="button"
-                onClick={startListening}
-                className={`p-2 rounded-lg ${isListening ? 'bg-red-500 text-white' : 'bg-gray-200'} hover:bg-gray-300`}
-                disabled={isLoading || !hasValidData}
-                aria-label={`Start voice input in ${LANGUAGES[selectedLanguage]?.label || 'selected language'}`}
-                title={`Click to speak in ${LANGUAGES[selectedLanguage]?.label || 'selected language'}`}
-              >
-                <Mic className="w-5 h-5" />
-              </button>
+              {recognitionRef.current && (
+                <button
+                  type="button"
+                  onClick={startListening}
+                  aria-pressed={isListening}
+                  className={`inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-control border-2 ${isListening ? 'border-[var(--error)] text-error' : 'border-control hover:border-accent'}`}
+                  disabled={isLoading || !hasValidData}
+                  aria-label={isListening ? 'Stop listening' : `Speak your question in ${langLabel}`}
+                >
+                  <Mic className={`w-5 h-5 ${isListening ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="submit"
-                className="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                className="inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-control bg-accent text-on-accent hover:bg-accent-hover disabled:opacity-50"
                 disabled={isLoading || !userInput.trim() || !hasValidData}
-                aria-label="Send message"
+                aria-label="Send question"
               >
-                <Send className="w-5 h-5" />
+                <Send className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <div className="mt-2 text-xs text-gray-500">
-              Current language: {LANGUAGES[selectedLanguage]?.label || selectedLanguage} {LANGUAGES[selectedLanguage]?.nativeName ? `(${LANGUAGES[selectedLanguage].nativeName})` : ''}
-            </div>
           </form>
-        </div>
+        </section>
       )}
     </div>
   );
+};
+
+Chatbot.propTypes = {
+  figNo: PropTypes.string,
+  description: PropTypes.string,
+  imageData: PropTypes.object,
 };
 
 export default Chatbot;

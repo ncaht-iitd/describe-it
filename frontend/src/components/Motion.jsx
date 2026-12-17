@@ -35,8 +35,12 @@ export function useInView(ref, { threshold = 0.35 } = {}) {
   return inView;
 }
 
-/** Wrap a section so it eases in when scrolled to. Content is visible if JS or the observer is missing. */
-export function Reveal({ as: Tag = 'div', className = '', children, ...rest }) {
+/**
+ * Wrap a section so it eases in when scrolled to. Content is visible if JS or the observer is missing.
+ * `stagger`: the direct children (cards in a grid) ease in one after another, also when the list
+ * is already on screen as it appears (for example after loading).
+ */
+export function Reveal({ as: Tag = 'div', className = '', stagger = false, children, ...rest }) {
   const ref = useRef(null);
   const reduced = useReducedMotion();
   const [state, setState] = useState('idle'); // idle -> pending -> in
@@ -44,19 +48,22 @@ export function Reveal({ as: Tag = 'div', className = '', children, ...rest }) {
     if (reduced || !('IntersectionObserver' in window)) return undefined;
     const el = ref.current;
     if (!el) return undefined;
-    // Already on screen: don't hide it
-    if (el.getBoundingClientRect().top < window.innerHeight) return undefined;
+    // Already on screen: don't hide it (a staggered list still plays its entrance)
+    if (el.getBoundingClientRect().top < window.innerHeight) {
+      if (stagger) setState('in');
+      return undefined;
+    }
     setState('pending');
     const io = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setState('in'); io.disconnect(); }
-    }, { threshold: 0.12 });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [reduced]);
+  }, [reduced, stagger]);
   const cls = state === 'pending' ? 'reveal-pending' : state === 'in' ? 'reveal-in' : '';
-  return <Tag ref={ref} className={`${className} ${cls}`} {...rest}>{children}</Tag>;
+  return <Tag ref={ref} className={`${className} ${stagger ? 'reveal-stagger' : ''} ${cls}`} {...rest}>{children}</Tag>;
 }
-Reveal.propTypes = { as: PropTypes.elementType, className: PropTypes.string, children: PropTypes.node };
+Reveal.propTypes = { as: PropTypes.elementType, className: PropTypes.string, stagger: PropTypes.bool, children: PropTypes.node };
 
 // Shared SVG frame. `play` starts the animation; `cycles` limits repeats ('infinite' for real loading).
 const Frame = ({ size, children }) => (
