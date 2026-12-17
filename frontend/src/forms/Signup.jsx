@@ -5,6 +5,7 @@ import { Alert } from '../components/ui';
 import AuthCard from './AuthCard';
 
 const MIN_PASSWORD = 8;
+const TOO_SHORT = `Use at least ${MIN_PASSWORD} characters.`;
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -17,13 +18,15 @@ const Signup = () => {
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  // Each rule: [field, is it wrong?, message]. Messages for the fields that are wrong, in form order.
   const validate = () => {
-    const e = {};
-    if (!form.name.trim()) e.name = 'Enter your name.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = 'Enter a valid email address, like name@example.com.';
-    if (form.password.length < MIN_PASSWORD) e.password = `Use at least ${MIN_PASSWORD} characters.`;
-    if (form.confirm !== form.password) e.confirm = 'The two passwords are different.';
-    return e;
+    const rules = [
+      ['name', !form.name.trim(), 'Enter your name.'],
+      ['email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()), 'Enter a valid email address, like name@example.com.'],
+      ['password', form.password.length < MIN_PASSWORD, TOO_SHORT],
+      ['confirm', form.confirm !== form.password, 'The two passwords are different.'],
+    ];
+    return Object.fromEntries(rules.filter(([, wrong]) => wrong).map(([key, , message]) => [key, message]));
   };
 
   const onSubmit = async (e) => {
