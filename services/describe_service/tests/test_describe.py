@@ -58,7 +58,8 @@ def test_describe_returns_alt_text_and_long_description(client, monkeypatch):
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["alt_text"] == "A bar magnet"
-    assert body["prompt_version"] == "describe-v1"
+    assert body["prompt_version"] == "describe-v2"
+    assert body["outputs"] == ["alt_text", "long_description"]
     assert body["model"]["label"] == "GPT-4o"
     assert "Exploring Magnets" in gen.calls[0]["prompt"]
 
@@ -93,3 +94,50 @@ def test_without_a_token_only_local_requests_are_served(monkeypatch):
     assert remote.get("/v1/models").status_code == 503
     local = TestClient(svc.app, client=("127.0.0.1", 50000))
     assert local.get("/v1/models").status_code == 200
+
+
+def test_alt_text_only_asks_for_and_returns_only_the_alt_text(client, monkeypatch):
+    gen = fake_generate('{"alt_text": "A bar magnet"}')
+    monkeypatch.setattr(svc, "generate", gen)
+    res = client.post("/v1/describe", headers=AUTH, json={
+        "image_base64": PNG_1PX, "model": "gpt-4o", "outputs": ["alt_text"]})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["alt_text"] == "A bar magnet" and body["long_description"] == ""
+    assert body["outputs"] == ["alt_text"]
+    system = gen.calls[0]["system"]
+    assert "alt_text:" in system and "long_description" not in system
+    assert '{"alt_text": "..."}' in system
+
+
+def test_long_description_only(client, monkeypatch):
+    gen = fake_generate('{"long_description": "A bar magnet with N and S poles."}')
+    monkeypatch.setattr(svc, "generate", gen)
+    res = client.post("/v1/describe", headers=AUTH, json={
+        "image_base64": PNG_1PX, "model": "gpt-4o", "outputs": ["long_description"]})
+    assert res.status_code == 200, res.text
+    assert res.json()["alt_text"] == "" and res.json()["long_description"].startswith("A bar magnet")
+    assert "alt_text" not in gen.calls[0]["system"]
+
+
+def test_a_missing_part_that_was_asked_for_is_a_502(client, monkeypatch):
+    monkeypatch.setattr(svc, "generate", fake_generate('{"alt_text": "A bar magnet"}'))
+    res = client.post("/v1/describe", headers=AUTH, json={"image_base64": PNG_1PX, "model": "gpt-4o"})
+    assert res.status_code == 502
+
+
+def test_outputs_must_name_at_least_one_known_part(client):
+    for outputs in ([], ["summary"]):
+        res = client.post("/v1/describe", headers=AUTH, json={
+            "image_base64": PNG_1PX, "model": "gpt-4o", "outputs": outputs})
+        assert res.status_code == 422
+
+
+def test_the_older_v1_prompt_still_works_for_both_but_not_for_one_part(client, monkeypatch):
+    monkeypatch.setattr(svc, "generate", fake_generate('{"alt_text": "A", "long_description": "B"}'))
+    both = client.post("/v1/describe", headers=AUTH, json={
+        "image_base64": PNG_1PX, "model": "gpt-4o", "prompt_version": "describe-v1"})
+    assert both.status_code == 200, both.text
+    one = client.post("/v1/describe", headers=AUTH, json={
+        "image_base64": PNG_1PX, "model": "gpt-4o", "prompt_version": "describe-v1", "outputs": ["alt_text"]})
+    assert one.status_code == 400

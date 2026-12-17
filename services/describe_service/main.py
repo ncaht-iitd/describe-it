@@ -16,14 +16,16 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
 
 from describeit_models import GenerationError, available_models, find_model, generate
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 PROMPTS_DIR = Path(__file__).with_name("prompts")
-DEFAULT_PROMPT = os.environ.get("DEFAULT_PROMPT", "describe-v1")
+DEFAULT_PROMPT = os.environ.get("DEFAULT_PROMPT", "describe-v2")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
@@ -51,19 +53,52 @@ def prompt_versions() -> list[str]:
     return sorted(p.stem for p in PROMPTS_DIR.glob("describe-v*.md"))
 
 
-def load_prompt(version: str) -> tuple[str, str]:
+PARTS = ("alt_text", "long_description")
+SECTION_FOR = {"alt_text": "ALT_TEXT", "long_description": "LONG_DESCRIPTION"}
+
+
+def read_sections(version: str) -> dict[str, str]:
+    """The prompt file's sections, keyed by heading: {"SYSTEM": ..., "ALT_TEXT": ..., "USER": ...}."""
     if version not in prompt_versions():
         raise HTTPException(status_code=400, detail=f"Unknown prompt version: {version}")
     text = (PROMPTS_DIR / f"{version}.md").read_text(encoding="utf-8")
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    system, user = text.split("=== USER ===")
-    return system.replace("=== SYSTEM ===", "").strip(), user.strip()
+    parts = re.split(r"^=== ([A-Z_]+) ===[ \t]*$", text, flags=re.M)
+    return {name: body.strip() for name, body in zip(parts[1::2], parts[2::2])}
+
+
+def load_prompt(version: str, outputs: list[str] | None = None) -> tuple[str, str]:
+    """System and user text asking for `outputs` (alt_text and/or long_description)."""
+    outputs = [p for p in PARTS if p in (outputs or PARTS)]
+    sections = read_sections(version)
+    if "SYSTEM" not in sections or "USER" not in sections:
+        raise HTTPException(status_code=500, detail=f"Prompt {version} needs SYSTEM and USER sections.")
+
+    if not all(SECTION_FOR[p] in sections for p in PARTS):
+        # Older prompts (describe-v1) are one block that always asks for both
+        if outputs != list(PARTS):
+            raise HTTPException(status_code=400, detail=f"Prompt {version} always writes both; use describe-v2 or later.")
+        return sections["SYSTEM"], sections["USER"]
+
+    asked = [sections[SECTION_FOR[p]] for p in outputs]
+    if len(asked) == 1:
+        tasks = "Write one thing:\n\n" + asked[0]
+    else:
+        tasks = "Write two things:\n\n" + "\n\n".join(f"{i}. {t}" for i, t in enumerate(asked, 1))
+    shape = "{" + ", ".join(f'"{p}": "..."' for p in outputs) + "}"
+    system = "\n\n".join(filter(None, [
+        sections["SYSTEM"],
+        tasks,
+        sections.get("RULES", ""),
+        f"Respond with JSON only, no other text, in exactly this form:\n{shape}",
+    ]))
+    return system, sections["USER"]
 
 
 # ---------- output parsing ----------
 
-def parse_description(text: str) -> dict:
-    """Pull {"alt_text", "long_description"} out of a model's answer.
+def parse_description(text: str, outputs: list[str] | None = None) -> dict:
+    """Pull {"alt_text", "long_description"} out of a model's answer (parts not asked for are "").
 
     Models sometimes wrap JSON in ``` fences or add a sentence around it.
     """
@@ -77,10 +112,12 @@ def parse_description(text: str) -> dict:
             data = json.loads(candidate)
         except json.JSONDecodeError:
             continue
-        alt = str(data.get("alt_text", "")).strip()
-        long = str(data.get("long_description", "")).strip()
-        if alt and long:
-            return {"alt_text": alt, "long_description": long}
+        if not isinstance(data, dict):
+            continue
+        wanted = outputs or list(PARTS)
+        found = {p: str(data.get(p, "") or "").strip() if p in wanted else "" for p in PARTS}
+        if all(found[p] for p in wanted):
+            return found
     raise GenerationError("The model's answer was not in the expected format. Try again or choose another model.")
 
 
@@ -100,6 +137,15 @@ class DescribeRequest(BaseModel):
     model: str
     prompt_version: str | None = None
     context: Context = Context()
+    # What to write: the alt text, the long description, or both (the default)
+    outputs: list[Literal["alt_text", "long_description"]] = Field(default_factory=lambda: list(PARTS))
+
+    @field_validator("outputs")
+    @classmethod
+    def at_least_one(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("Ask for alt_text, long_description or both.")
+        return [p for p in PARTS if p in value]
 
 
 @app.get("/health")
@@ -131,7 +177,7 @@ def describe(req: DescribeRequest) -> dict:
         raise HTTPException(status_code=413, detail="The image is empty or larger than 10 MB.")
 
     version = req.prompt_version or DEFAULT_PROMPT
-    system, user_template = load_prompt(version)
+    system, user_template = load_prompt(version, req.outputs)
     ctx = req.context
     user = user_template.format(
         subject=ctx.subject or "not given",
@@ -143,7 +189,7 @@ def describe(req: DescribeRequest) -> dict:
 
     try:
         result = generate(model, system, user, image, req.media_type)
-        parsed = parse_description(result.text)
+        parsed = parse_description(result.text, req.outputs)
     except GenerationError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
@@ -151,6 +197,7 @@ def describe(req: DescribeRequest) -> dict:
         **parsed,
         "model": {"id": model.id, "label": model.label, "provider": model.provider, "name": result.model},
         "prompt_version": version,
+        "outputs": req.outputs,
         "usage": {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens},
         "seconds": result.seconds,
     }
