@@ -3,17 +3,19 @@
 Run locally (from the `services` folder):
     uvicorn describe_service.main:app --reload --port 8001
 
-Only the gateway (Describe-it server) should call this service. When SERVICE_TOKEN is
-set, every /v1 request must send it in the X-Service-Token header.
+Only the gateway (Describe-it server) should call this service. Every /v1 request must send
+SERVICE_TOKEN in the X-Service-Token header. Without SERVICE_TOKEN set, only requests from this
+same computer are served (local development); a deployed copy must always set it.
 """
 import base64
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from describeit_models import GenerationError, available_models, find_model, generate
@@ -28,9 +30,18 @@ ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 app = FastAPI(title="Describe-it Describe service", version="1.0.0")
 
 
-def require_token(x_service_token: str | None = Header(default=None)) -> None:
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost"}
+
+
+def require_token(request: Request, x_service_token: str | None = Header(default=None)) -> None:
     expected = os.environ.get("SERVICE_TOKEN", "")
-    if expected and x_service_token != expected:
+    if not expected:
+        # No token configured: fine on a developer's own computer, never on a public address,
+        # where anyone could otherwise spend the model API keys.
+        if request.client is None or request.client.host not in LOCAL_CLIENTS:
+            raise HTTPException(status_code=503, detail="SERVICE_TOKEN is not set on the Describe service.")
+        return
+    if not x_service_token or not secrets.compare_digest(x_service_token, expected):
         raise HTTPException(status_code=401, detail="Missing or wrong service token.")
 
 

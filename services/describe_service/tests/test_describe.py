@@ -83,3 +83,13 @@ def test_bad_input_is_rejected(client):
     assert client.post("/v1/describe", headers=AUTH, json={"image_base64": "%%%", "model": "gpt-4o"}).status_code == 400
     assert client.post("/v1/describe", headers=AUTH,
                        json={"image_base64": PNG_1PX, "model": "gpt-4o", "media_type": "application/pdf"}).status_code == 415
+
+
+def test_without_a_token_only_local_requests_are_served(monkeypatch):
+    monkeypatch.delenv("SERVICE_TOKEN", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    # A deployed copy with no token must not be open to the internet
+    remote = TestClient(svc.app, client=("203.0.113.5", 50000))
+    assert remote.get("/v1/models").status_code == 503
+    local = TestClient(svc.app, client=("127.0.0.1", 50000))
+    assert local.get("/v1/models").status_code == 200
