@@ -20,6 +20,9 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
+      # Download MongoDB once, so the test files (run in parallel) don't race to download it
+      - name: Download MongoDB for the tests
+        run: node -e "require('mongodb-memory-server-core').MongoBinary.getPath().then((p) => console.log(p))"
       - run: npm test
 
   frontend:
