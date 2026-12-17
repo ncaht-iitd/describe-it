@@ -47,6 +47,14 @@ const CollectionPage = () => {
 
   const goTo = (n) => setSearchParams({ page: String(n) });
 
+  // Lets each diagram page step through this collection without coming back here
+  const browse = result && {
+    kind: 'collection',
+    items: result.data,
+    label: title,
+    collection: { id, page: result.page, pages: result.pages, total: result.total, pageSize: PAGE_SIZE },
+  };
+
   return (
     <div className="page">
       <nav aria-label="Breadcrumb" className="mb-4 text-small">
@@ -69,7 +77,7 @@ const CollectionPage = () => {
         <div className="flex items-center gap-4 text-muted"><EmptyIcon size={56} /> This collection has no diagrams yet.</div>
       ) : (
         <ul className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 list-none p-0 m-0">
-          {result.data.map((image) => <ImageCard key={image._id} image={image} />)}
+          {result.data.map((image) => <ImageCard key={image._id} image={image} browse={browse} />)}
         </ul>
       ))}
 

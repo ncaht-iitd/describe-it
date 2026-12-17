@@ -48,7 +48,13 @@ const SearchResults = () => {
         </div>
       ) : (
         <ul className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 list-none p-0 m-0">
-          {searchResults.map((image) => <ImageCard key={image._id} image={image} />)}
+          {searchResults.map((image) => (
+            <ImageCard
+              key={image._id}
+              image={image}
+              browse={{ kind: 'search', items: searchResults, searchParams, label: `Search results for “${searchParams.keyword}”` }}
+            />
+          ))}
         </ul>
       )}
     </div>

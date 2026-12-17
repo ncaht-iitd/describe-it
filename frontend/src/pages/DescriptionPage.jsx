@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Chatbot from "../components/Chatbot";  
 
@@ -9,6 +9,7 @@ import HTMLparser from "../components/HTMLparser";
 import { figureLabel } from "../lib/figures";
 import { LoadingStatus, SavedIcon } from "../components/Motion";
 import DescriptionGenerator from "../components/DescriptionGenerator";
+import DiagramNavigator from "../components/DiagramNavigator";
 import { getImageDescription, updateUserReview, getPdfDownloadUrl } from "../api/config";
 
 const DescriptionPage = () => {
@@ -17,6 +18,9 @@ const DescriptionPage = () => {
   
   // Get image data from location state if available (coming from search results)
   const imageDataFromSearch = location.state?.imageData;
+  // The list the visitor came from, for Previous / Next
+  const browse = location.state?.browse;
+  const headingRef = useRef(null);
 
   const [loading, setLoading] = useState(!imageDataFromSearch);
   const [error, setError] = useState(null);
@@ -39,6 +43,10 @@ const DescriptionPage = () => {
   const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => { if (title) document.title = `${title} | Describe-it`; }, [title]);
+  // After Previous / Next, move focus to the new title so screen readers announce it
+  useEffect(() => {
+    if (location.state?.focusHeading && title) headingRef.current?.focus();
+  }, [location.state?.focusHeading, title]);
   // Stop any reading when leaving the page
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
 
@@ -82,28 +90,6 @@ const DescriptionPage = () => {
     if (imageDataFromSearch) setTitle(figureLabel(imageDataFromSearch));
   }, [imageDataFromSearch]);
 
-  // Debug log with more details about data extraction
-  console.log('Parameters:', {
-    fromState: imageDataFromSearch ? {
-      grade: imageDataFromSearch.standard,
-      subject: imageDataFromSearch.subject,
-      chapter: imageDataFromSearch.chapter?.name,
-      figNo: imageDataFromSearch.fig_no || 'Not provided',
-      image_name: imageDataFromSearch.image_name,
-      hasValidIdentifier: !!(imageDataFromSearch.fig_no || imageDataFromSearch.image_name),
-      fullImageData: imageDataFromSearch
-    } : 'No image data in state',
-    processedValues: {
-      grade,
-      subject,
-      chapter,
-      figNo,
-      image_name,
-      hasValidIdentifier: !!(figNo || image_name),
-      imageDataKeys: imageDataFromSearch ? Object.keys(imageDataFromSearch) : []
-    }
-  });
-
   // Fetch image description if not coming from search results
   useEffect(() => {
     const fetchData = async () => {
@@ -129,10 +115,6 @@ const DescriptionPage = () => {
         } finally {
           setLoading(false);
         }
-      } else if (imageDataFromSearch) {
-        // Even with imageDataFromSearch, show loading briefly for consistency
-        setLoading(true);
-        setTimeout(() => setLoading(false), 500);
       }
     };
 
@@ -337,7 +319,9 @@ const DescriptionPage = () => {
         </ol>
       </nav>
 
-      <h1 className="text-h1 mb-3">{title}</h1>
+      {browse && <div className="mb-6"><DiagramNavigator image={imageDataFromSearch} browse={browse} placement="top" /></div>}
+
+      <h1 ref={headingRef} tabIndex={-1} className="text-h1 mb-3 focus:outline-none">{title}</h1>
       <ul className="flex flex-wrap gap-2 list-none p-0 m-0 mb-8" aria-label="Details">
         {imageDataFromSearch.subject && <li className="chip">{imageDataFromSearch.subject}</li>}
         {grade && <li className="chip">Class {grade}</li>}
@@ -418,8 +402,9 @@ const DescriptionPage = () => {
             <DescriptionGenerator
               recordId={imageDataFromSearch._id}
               onSaved={(gen) => {
-                setDescription(gen.long_description);
-                setAltText(gen.alt_text);
+                // A draft may hold only one part; the other stays as it was
+                if (gen.long_description) setDescription(gen.long_description);
+                if (gen.alt_text) setAltText(gen.alt_text);
                 setSavedMeta({ model_label: gen.model?.label, saved_at: new Date().toISOString() });
               }}
             />
@@ -464,6 +449,8 @@ const DescriptionPage = () => {
           </details>
         </div>
       </div>
+
+      {browse && <div className="mt-10"><DiagramNavigator image={imageDataFromSearch} browse={browse} placement="bottom" /></div>}
 
       <Chatbot figNo={figNo} description={description} imageData={imageDataFromSearch} />
     </div>

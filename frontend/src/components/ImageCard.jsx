@@ -11,7 +11,7 @@ const summaryOf = (text) => {
 
 // One diagram in a grid. Card order follows the design guide: thumbnail, title,
 // summary, chips. The title is the only link (one tab stop); its ::after covers the card.
-const ImageCard = ({ image }) => {
+const ImageCard = ({ image, browse }) => {
   const chapter = image.chapter?.name?.replace(/\s+/g, ' ').trim();
   const grade = image.standard?.match(/\d+/)?.[0];
 
@@ -29,7 +29,7 @@ const ImageCard = ({ image }) => {
         <h3 className="text-h3">
           <Link
             to={descriptionLink(image)}
-            state={{ imageData: image }}
+            state={{ imageData: image, browse }}
             className="text-ink no-underline hover:underline after:absolute after:inset-0"
           >
             {figureLabel(image)}
@@ -57,6 +57,8 @@ const ImageCard = ({ image }) => {
 };
 
 ImageCard.propTypes = {
+  // The list this card is in, so the diagram page can step to its neighbours
+  browse: PropTypes.object,
   image: PropTypes.shape({
     _id: PropTypes.string.isRequired,
     image_url: PropTypes.string,
